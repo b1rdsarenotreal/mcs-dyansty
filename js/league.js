@@ -1,14 +1,15 @@
 // League (dynasty) lifecycle: creating the league, saving results,
 // simulating, adding teams and conferences, and rolling into new seasons.
 
-import { START_YEAR, CONFERENCES, COACHES, seedTeams, makeTeam, fillSite } from './data.js?v=20261128133208';
-import { generateSchedule, blankGame, DAY_ORDER, DEFAULT_REG_WEEKS, confWeeksFor, confRounds, confSeriesCounts } from './schedule.js?v=20261128133208';
-import { simulateGame, estimateHitsErrors } from './sim.js?v=20261128133208';
-import { generatePoll, releaseDuePolls } from './polls.js?v=20261128133208';
-import { replayRatings, ensureBase } from './ratings.js?v=20261128133208';
-import { progress, lockField, postWeeks, allEvents, regWeeksOf, DEFAULT_NCAA, pickConfHosts, postseasonFinish, citySiteNames, wsTeams } from './postseason.js?v=20261128133208';
-import { isFinal, records, INDEPENDENT, NPI_DIALS } from './standings.js?v=20261128133208';
-import { rng, normal, clamp, hashStr } from './util.js?v=20261128133208';
+import { START_YEAR, CONFERENCES, COACHES, seedTeams, makeTeam, fillSite } from './data.js?v=20261128143853';
+import { generateSchedule, blankGame, DAY_ORDER, DEFAULT_REG_WEEKS, confWeeksFor, confRounds, confSeriesCounts } from './schedule.js?v=20261128143853';
+import { simulateGame, estimateHitsErrors } from './sim.js?v=20261128143853';
+import { recruitingPlan, applyPlan, legacyUnits, pipeline } from './recruiting.js?v=20261128143853';
+import { generatePoll, releaseDuePolls } from './polls.js?v=20261128143853';
+import { replayRatings, ensureBase } from './ratings.js?v=20261128143853';
+import { progress, lockField, postWeeks, allEvents, regWeeksOf, DEFAULT_NCAA, pickConfHosts, postseasonFinish, citySiteNames, wsTeams } from './postseason.js?v=20261128143853';
+import { isFinal, records, INDEPENDENT, NPI_DIALS } from './standings.js?v=20261128143853';
+import { rng, normal, clamp, hashStr } from './util.js?v=20261128143853';
 
 export const SCHEMA_VERSION = 4;
 
@@ -256,15 +257,17 @@ export function rebuildSchedule(season, prev = null) {
 
 // ---------- next season ----------
 
-// Offseason development. Each team gets an allotment of rating points for
-// next season: more after a winning season, more again for beating what its
-// ratings predicted and for a deep postseason run, fewer for a team already
-// near the top (graduation pulls everyone toward 70), plus some luck, plus
-// the head coach's prestige (see coachBonus). The commissioner places the
-// points on OFF, PIT and DEF in the Offseason.
+// Offseason development: how much the players already on the team improve.
+// More after a winning season, more again for beating what its ratings
+// predicted and for a deep postseason run, plus some luck, plus the head
+// coach (see coachBonus). The commissioner places these points on OFF, PIT
+// and DEF in the Offseason. Talent coming and going (recruiting classes,
+// graduation, the transfer portal) is separate: see js/recruiting.js.
 const DEV_LUCK = { none: 0, small: 3, normal: 5, big: 8 };
 const FINISH_BONUS = { 'National champion': 4.5, 'MCWS runner-up': 3.5, "Men's College World Series": 3, 'Super Regional': 2, 'Regional champion': 2, 'NCAA Regional': 1.5 };
 export const RATING_KEYS = ['off', 'pit', 'def'];
+// A little pull toward 70 on what development adds (recruiting does most of it).
+export const DEV_DRIFT = 0.08;
 export function devPoints(team, season, r, level = 'normal', avgO = 70) {
   if (level === 'none') return 0;
   const rec = season ? records(season)[team.school] : null;
@@ -274,8 +277,8 @@ export function devPoints(team, season, r, level = 'normal', avgO = 70) {
   // What the ratings said this team should have won, against an average schedule.
   const expected = 1 / (1 + Math.exp(-0.126 * (o - avgO)));
   const finish = season ? FINISH_BONUS[postseasonFinish(season, team.school)] || 0 : 0;
-  const pts = (played ? (wp - 0.5) * 8 + (wp - expected) * 18 : 0) + finish * 1.5 - 0.3 * (o - 70) + normal(r) * (DEV_LUCK[level] ?? DEV_LUCK.normal);
-  return clamp(Math.round(pts), -15, 15);
+  const pts = (played ? (wp - 0.5) * 5 + (wp - expected) * 12 : 0) + finish - DEV_DRIFT * (o - 70) + normal(r) * (DEV_LUCK[level] ?? DEV_LUCK.normal) * 0.6;
+  return clamp(Math.round(pts), -10, 10);
 }
 // ---------- coaches and development ----------
 // Every coach's career in the dynasty: record, seasons, NCAA and MCWS trips, titles.
@@ -298,12 +301,18 @@ export function coachResumes(league) {
 // his teams make the NCAA tournament, MCWS trips and national titles. A short
 // career counts for less, so a coach with one great season isn't an "Elite"
 // name yet. A coach with no seasons in the dynasty is a little below average.
-export function coachPrestige(res) {
-  if (!res || !res.seasons) return 45;
+// A coach hired from the shortlist starts from his pedigree (`seed`, e.g. 58
+// for a blue blood's assistant) instead, and his record takes over as he
+// coaches.
+export function coachPrestige(res, seed = 45) {
+  if (!res || !res.seasons) return seed;
   const g = res.w + res.l, pct = g ? res.w / g : 0.5;
   const raw = (pct - 0.5) * 60 + (res.ncaa / res.seasons - 0.35) * 20 + Math.min(16, res.mcws * 4) + Math.min(21, res.titles * 7);
-  return clamp(Math.round(50 + raw * (res.seasons / (res.seasons + 2))), 0, 100);
+  const base = 50 + (seed - 45) * (2 / (res.seasons + 2));
+  return clamp(Math.round(base + raw * (res.seasons / (res.seasons + 2))), 0, 100);
 }
+// A coach's prestige from the league: his record plus any pedigree.
+export const prestigeOf = (league, resumes, id) => coachPrestige(resumes[id], league.coaches?.[id]?.seed ?? 45);
 export const prestigeLabel = p => (p >= 80 ? 'Elite' : p >= 66 ? 'Proven' : p >= 54 ? 'Solid' : p >= 44 ? 'Average' : 'Struggling');
 // Rating points a coach adds to (or takes from) a team's offseason allotment.
 // A new hire counts double what a coach who stays does: a big-name coach
@@ -342,7 +351,8 @@ export function programPrestiges(league, teams) {
       w *= PRESTIGE_FADE;
     }
     // Talent stands in for missing history (worth about 1.5 seasons).
-    const prior = (0.4 * t.off + 0.4 * t.pit + 0.2 * t.def - 70) * 1.6;
+    // (In the offseason, last season's talent, so placing points doesn't move it.)
+    const g = t.dev?.prev || t, prior = (0.4 * g.off + 0.4 * g.pit + 0.2 * g.def - 70) * 1.6;
     out[t.school] = clamp(Math.round(50 + (sum + prior * 1.5) / (wsum + 1.5)), 0, 100);
   }
   return out;
@@ -373,9 +383,10 @@ export function syncCoachBonus(league, teams = league.draft?.teams) {
     if (!t.dev) continue;
     if (!('coach0' in t.dev)) t.dev.coach0 = t.coachId || null;
     const isNew = (t.coachId || null) !== t.dev.coach0;
-    const pr = t.coachId ? coachPrestige(res[t.coachId]) : null;
+    const pr = t.coachId ? prestigeOf(league, res, t.coachId) : null;
     t.dev.prestige = prog[t.school];
-    t.dev.pb = off ? 0 : programBonus(prog[t.school]);
+    // Program prestige now works through recruiting, not as points of its own.
+    t.dev.pb = 0;
     t.dev.fit = isNew && t.coachId ? hireFit(year, t.school, t.coachId) : null;
     // A new hire: his prestige x 1.5, times how the fit turns out, a little
     // bigger at a big program. An empty job costs a point (nobody recruiting).
@@ -384,8 +395,101 @@ export function syncCoachBonus(league, teams = league.draft?.teams) {
     t.dev.coachNew = isNew;
   }
 }
-// A team's whole allotment: results and luck, its program, and its coach.
+// A team's development allotment to place: results and luck, and its coach.
+// (Recruiting, graduation and the portal are applied to the ratings directly.)
 export const devTotal = t => (t.dev ? t.dev.pts + (t.dev.pb || 0) + (t.dev.cb || 0) : 0);
+
+// ---------- recruiting and the portal ----------
+// Every offseason the draft's recruiting plan (classes and portal moves) is
+// worked out again from the draft as it stands; each team's starting point
+// for development is last season's ratings plus what the plan changes.
+// Commissioner overrides live in draft.recruit = { stars: {}, portal: {} }.
+export const REC = { pull: 0.35, scale: 1.9 };
+export function syncRecruiting(league) {
+  const d = league.draft;
+  if (!d) return null;
+  const last = currentSeason(league), year = d.year;
+  if (last?.settings?.recruiting === false || last?.settings?.development === 'none') return null;
+  for (const t of Object.values(d.teams)) if (!t.units) t.units = legacyUnits(t, year - 1);
+  const res = coachResumes(league), prog = programPrestiges(league, d.teams);
+  const coachP = Object.fromEntries(Object.keys(league.coaches || {}).map(id => [id, prestigeOf(league, res, id)]));
+  const coach0 = Object.fromEntries(Object.values(d.teams).map(t => [t.school, t.dev ? t.dev.coach0 ?? null : t.coachId ?? null]));
+  d.recruit ||= { stars: {}, portal: {} };
+  const plan = recruitingPlan({ year, last, teams: d.teams, coachP, progP: prog, coach0, overrides: d.recruit });
+  const applied = applyPlan(d.teams, plan, year);
+  // Each rating moves part of the way (REC.pull) toward what the talent on
+  // the roster supports: the league's talent level plus REC.scale times how far its pipeline is
+  // above the league's. Bigger pipelines keep a team up year after year;
+  // graduation and the portal bring others down.
+  const ret = Object.values(d.teams).filter(t => t.dev);
+  for (const t of ret) t.dev.prev ||= { ...t.dev.start };
+  const P = Object.fromEntries(Object.entries(applied).map(([sc, a]) => [sc, pipeline(a.units, year)]));
+  // Centered on the league's talent level, fixed the first time recruiting
+  // runs (last season's preseason average, so a bigger league may sit below
+  // 70), so in-season drift doesn't pile up year after year.
+  const pre = t => last?.teams?.[t.school]?.base || t.dev.prev;
+  league.talentLevel ||= Object.fromEntries(RATING_KEYS.map(k => [k, ret.length ? Math.round(ret.reduce((n, t) => n + pre(t)[k], 0) / ret.length * 10) / 10 : 70]));
+  const center = league.talentLevel;
+  const Pbar = Object.fromEntries(RATING_KEYS.map(k => [k, Object.values(P).reduce((n, p) => n + p[k], 0) / (Object.keys(P).length || 1)]));
+  for (const t of Object.values(d.teams)) {
+    const a = applied[t.school];
+    if (!t.dev) continue;
+    const target = Object.fromEntries(RATING_KEYS.map(k => [k, center[k] + REC.scale * (P[t.school][k] - Pbar[k])]));
+    a.delta = Object.fromEntries(RATING_KEYS.map(k => [k, Math.round(REC.pull * (target[k] - t.dev.prev[k]))]));
+    a.total = RATING_KEYS.reduce((n, k) => n + a.delta[k], 0);
+    const oldStart = t.dev.start;
+    const start = Object.fromEntries(RATING_KEYS.map(k => [k, clamp(t.dev.prev[k] + a.delta[k], 40, 99)]));
+    // Keep the commissioner's placements on top of the new starting point.
+    for (const k of RATING_KEYS) t[k] = clamp(start[k] + (t[k] - oldStart[k]), 40, 99);
+    t.dev.start = start;
+    t.dev.recruit = { delta: a.delta, target: Object.fromEntries(RATING_KEYS.map(k => [k, Math.round(target[k])])), total: a.total, newClass: Math.round(a.newClass * 10) / 10, graduating: Math.round(a.graduating * 10) / 10, lost: a.lost.length, gained: a.gained.length, cls: plan.classes[t.school] };
+    t.base = { off: t.off, pit: t.pit, def: t.def };
+  }
+  d.plan = { classes: plan.classes, entries: plan.entries, units: Object.fromEntries(Object.entries(applied).map(([s, a]) => [s, a.units])) };
+  return d.plan;
+}
+
+// ---------- the coaching search ----------
+// When a job opens, a shortlist of about six: the best coaches without a
+// job, head coaches at smaller programs who have been winning, and unnamed
+// candidates (a top program's assistant, a small-school winner) who get a
+// name when hired. Fixed for a given school and offseason.
+export function coachShortlist(league, school) {
+  const d = league.draft, year = d?.year ?? 0, T = d?.teams || {};
+  const res = coachResumes(league), prog = programPrestiges(league, T);
+  const r = rng(hashStr(`search|${year}|${school}`));
+  const myP = prog[school] ?? 50;
+  const busy = new Set(Object.values(T).map(t => t.coachId).filter(Boolean));
+  const out = [];
+  // Available coaches, best first.
+  const free = Object.values(league.coaches || {}).filter(c => !busy.has(c.id) && res[c.id]?.seasons).map(c => ({ c, p: prestigeOf(league, res, c.id) })).sort((a, b) => b.p - a.p);
+  for (const { c, p } of free.slice(0, 2)) out.push({ kind: 'available', id: c.id, label: c.name, note: `Available · ${res[c.id].w}-${res[c.id].l} career`, prestige: p });
+  // Winning head coaches at programs below this one.
+  const climbers = Object.values(T).filter(t => t.school !== school && t.coachId && (prog[t.school] ?? 50) < myP + 5 && res[t.coachId]?.seasons >= 2)
+    .map(t => ({ t, p: prestigeOf(league, res, t.coachId) })).filter(x => x.p >= 52).sort((a, b) => b.p - a.p);
+  for (const { t, p } of climbers.slice(0, 2)) out.push({ kind: 'head', id: t.coachId, label: coachName(league, t.coachId), note: `Head coach at ${t.school} · ${res[t.coachId].w}-${res[t.coachId].l}`, prestige: p, at: t.school });
+  // Unnamed: assistants from the best programs, and a small-school winner.
+  const powers = Object.keys(T).filter(s => s !== school).sort((a, b) => (prog[b] ?? 50) - (prog[a] ?? 50)).slice(0, 8);
+  const pick = () => powers.splice(Math.floor(r() * powers.length), 1)[0];
+  const roles = ['assistant', 'pitching coach', 'hitting coach', 'associate head coach'];
+  while (out.length < 5 && powers.length) {
+    const from = pick(), role = roles[Math.floor(r() * roles.length)];
+    const seed = clamp(Math.round(45 + ((prog[from] ?? 50) - 50) * 0.3 + (role === 'associate head coach' ? 3 : 0) + normal(r) * 3), 38, 64);
+    out.push({ kind: 'unnamed', key: `${from}|${role}`, label: `${from} ${role}`, note: `Pedigree: ${prog[from] ?? 50} prestige program`, prestige: seed, from, role });
+  }
+  const small = ['a Division II', 'a junior college', 'an NAIA'][Math.floor(r() * 3)];
+  out.push({ kind: 'unnamed', key: `small|${year}`, label: `Coach of the year at ${small} program`, note: 'A proven winner at a lower level. Higher risk.', prestige: clamp(Math.round(48 + normal(r) * 5), 38, 62), role: 'small-school head coach' });
+  return out.slice(0, 6);
+}
+// Hire an unnamed shortlist candidate: he becomes a coach in the dynasty with
+// his pedigree as a starting prestige.
+export function hireUnnamed(league, school, cand, name) {
+  const id = newCoach(league, name);
+  league.coaches[id].seed = cand.prestige;
+  league.coaches[id].from = cand.label;
+  hireCoach(league.draft.teams, school, id);
+  return id;
+}
 
 // Spread a team's points one at a time across the three ratings.
 export function spreadPoints(t, r) {
@@ -425,11 +529,21 @@ export function developTeams(teams, year, level = 'normal', season = null, { spr
   const out = JSON.parse(JSON.stringify(teams));
   const list = Object.values(out), avgO = list.reduce((n, t) => n + 0.4 * t.off + 0.4 * t.pit + 0.2 * t.def, 0) / (list.length || 1);
   for (const t of list) {
-    t.dev = { pts: devPoints(t, season, r, level, avgO), start: { off: t.off, pit: t.pit, def: t.def }, coach0: t.coachId || null };
+    t.dev = { pts: devPoints(t, season, r, level, avgO), start: { off: t.off, pit: t.pit, def: t.def }, prev: { off: t.off, pit: t.pit, def: t.def }, coach0: t.coachId || null };
   }
   if (league && level !== 'none') syncCoachBonus(league, out);
   if (spread) for (const t of list) spreadPoints(t, r);
   return out;
+}
+// The recruiting plan for a season started without an offseason page.
+function quickRecruiting(league, teams, year) {
+  const saved = league.draft;
+  league.draft = { year, teams, removed: {}, moves: [] };
+  syncRecruiting(league);
+  for (const t of Object.values(teams)) if (t.dev) spreadPoints(t, rng(hashStr(`spread|${year}|${t.school}`)));
+  const plan = league.draft.plan;
+  league.draft = saved;
+  return plan;
 }
 
 // ---------- offseason ----------
@@ -442,6 +556,7 @@ export function beginOffseason(league) {
   if (prev.phase !== 'complete') throw new Error('Finish the season first.');
   if (!league.draft || league.draft.year !== prev.year + 1) {
     league.draft = { year: prev.year + 1, teams: developTeams(prev.teams, prev.year + 1, prev.settings.development, prev, { league }), removed: {}, moves: [] };
+    syncRecruiting(league);
   }
   return league.draft;
 }
@@ -482,13 +597,23 @@ export function draftWarnings(league) {
 export function startNextSeason(league) {
   const prev = currentSeason(league);
   const year = prev.year + 1;
-  const teams = league.draft?.year === year ? league.draft.teams : developTeams(prev.teams, year, prev.settings.development, prev, { spread: true, league });
+  let teams, plan;
+  if (league.draft?.year === year) { plan = syncRecruiting(league); teams = league.draft.teams; }
+  else { teams = developTeams(prev.teams, year, prev.settings.development, prev, { league }); plan = quickRecruiting(league, teams, year); }
   if (Object.keys(teams).length < 16) throw new Error('The NCAA field needs at least 16 teams.');
   const moves = league.draft?.moves || [];
+  const portal = (plan?.entries || []).filter(e => e.to).map(({ id, from, to, pos, share, stars, until }) => ({ id, from, to, pos, share, stars, until }));
+  const classes = plan ? Object.fromEntries(Object.entries(plan.classes).map(([s, c]) => [s, { stars: c.stars, rank: c.rank, value: c.value }])) : null;
   delete league.draft;
-  for (const t of Object.values(teams)) delete t.dev;
+  for (const t of Object.values(teams)) {
+    delete t.dev;
+    // The units each team carries into the season (new teams start with
+    // classes that match their talent).
+    t.units = plan?.units?.[t.school] || t.units || legacyUnits(t, prev.year);
+  }
   const season = newSeason(year, teams, prev.settings, prev);
   season.coachMoves = moves;
+  if (plan) season.recruiting = { classes, portal };
   season.carryPoll = prev.polls.final || null;
   season.polls[0] = generatePoll(season, 0);
   league.seasons[year] = season;

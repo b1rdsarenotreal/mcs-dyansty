@@ -543,6 +543,18 @@ th.sortable.sorted { color: var(--accent); }
 .carousel-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 .carousel-grid > section { min-width: 0; }
 .carousel-grid h3 { margin: 0 0 8px; }
+.recruit-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+.recruit-grid > section { min-width: 0; }
+.recruit-grid h3 { margin: 0 0 8px; }
+.rec-table { width: 100%; }
+.rec-table td, .rec-table th { padding: 4px 6px; }
+.rec-table select { max-width: 150px; }
+.rec-table .team, .team-pipeline .team { display: inline-flex; gap: 6px; align-items: center; }
+.recruit details summary { cursor: pointer; padding: 6px 0; }
+.stars { color: #d9a400; letter-spacing: -1px; white-space: nowrap; }
+.rec-line { margin-top: 2px; white-space: nowrap; }
+.job .job-short { grid-column: 1 / -1; margin-top: 2px; }
+.short-list .badge { font-size: 11px; }
 .job { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); margin-bottom: 8px; }
 .job .muted { grid-column: 1; }
 .job .btn { grid-row: 1 / span 2; grid-column: 2; }

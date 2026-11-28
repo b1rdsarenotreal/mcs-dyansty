@@ -1,17 +1,18 @@
 // League pages: teams, team profiles, conferences, history, settings.
 
-import { ctx, S, app, modal, $, $$, esc, toast, changed, persist, flushSave, cache, team, teamInfo, logoImg, teamOptions, teamHref, confLogo, confHref, confInfo, confColor, imageFileToDataUrl, readableOn, openGame, resultText } from './ui.js?v=20261128133208';
-import { isFinal, winnerOf, records, rpi, rating, indexName, usesNpi, NPI_DIALS, confStandings, regSeasonChamp, regSeasonChamps, isIndependent } from './standings.js?v=20261128133208';
-import { ovr } from './sim.js?v=20261128133208';
-import { latestPoll, pollRankMap, pollSizeOf, POLL_SIZES, DEFAULT_POLL_SIZE } from './polls.js?v=20261128133208';
-import { addTeam, removeTeam, renameTeam, addConference, renameConference, deleteConference, rebuildSchedule, startNextSeason, weekName, newLeague, beginOffseason, draftRemoveTeam, draftRestoreTeam, draftWarnings, coachName, coachSchool, hireCoach, newCoach, availableCoaches, backfillHitsErrors, placeRemaining, clearPoints, pointsLeft, migrateLeague, syncCoachBonus, devTotal, coachResumes, coachPrestige, prestigeLabel, coachBonus, programPrestiges, programLabel, fitLabel } from './league.js?v=20261128133208';
-import { hotSeat, HEAT } from './hotseat.js?v=20261128133208';
-import { setRating } from './ratings.js?v=20261128133208';
-import { confFormatName, postseasonFinish, postseasonDetail, postseasonRecord, wsTeams, postWeeks, regWeeksOf, ncaaConfig, ncaaProblems, fieldSize, hasSupers, formatSummary, proposeField, DEFAULT_NCAA, mcwsVenue, allEvents, gameVenue } from './postseason.js?v=20261128133208';
-import { MIDWEEK, MIDWEEK_FREQ, DEFAULT_TOURNEY_WEEKS, DEFAULT_REG_WEEKS } from './schedule.js?v=20261128133208';
-import { exportLeague, clearLeague } from './store.js?v=20261128133208';
-import { clamp, fmtPct } from './util.js?v=20261128133208';
-import { recordBook, teamPollHistory, headToHead } from './records.js?v=20261128133208';
+import { ctx, S, app, modal, $, $$, esc, toast, changed, persist, flushSave, cache, team, teamInfo, logoImg, teamOptions, teamHref, confLogo, confHref, confInfo, confColor, imageFileToDataUrl, readableOn, openGame, resultText } from './ui.js?v=20261128143853';
+import { isFinal, winnerOf, records, rpi, rating, indexName, usesNpi, NPI_DIALS, confStandings, regSeasonChamp, regSeasonChamps, isIndependent } from './standings.js?v=20261128143853';
+import { ovr } from './sim.js?v=20261128143853';
+import { latestPoll, pollRankMap, pollSizeOf, POLL_SIZES, DEFAULT_POLL_SIZE } from './polls.js?v=20261128143853';
+import { addTeam, removeTeam, renameTeam, addConference, renameConference, deleteConference, rebuildSchedule, startNextSeason, weekName, newLeague, beginOffseason, draftRemoveTeam, draftRestoreTeam, draftWarnings, coachName, coachSchool, hireCoach, newCoach, availableCoaches, backfillHitsErrors, placeRemaining, clearPoints, pointsLeft, migrateLeague, syncCoachBonus, devTotal, coachResumes, coachPrestige, prestigeLabel, coachBonus, programPrestiges, programLabel, fitLabel, prestigeOf, syncRecruiting, coachShortlist, hireUnnamed } from './league.js?v=20261128143853';
+import { starsLabel, describeUnit, pipeline, POS } from './recruiting.js?v=20261128143853';
+import { hotSeat, HEAT } from './hotseat.js?v=20261128143853';
+import { setRating } from './ratings.js?v=20261128143853';
+import { confFormatName, postseasonFinish, postseasonDetail, postseasonRecord, wsTeams, postWeeks, regWeeksOf, ncaaConfig, ncaaProblems, fieldSize, hasSupers, formatSummary, proposeField, DEFAULT_NCAA, mcwsVenue, allEvents, gameVenue } from './postseason.js?v=20261128143853';
+import { MIDWEEK, MIDWEEK_FREQ, DEFAULT_TOURNEY_WEEKS, DEFAULT_REG_WEEKS } from './schedule.js?v=20261128143853';
+import { exportLeague, clearLeague } from './store.js?v=20261128143853';
+import { clamp, fmtPct } from './util.js?v=20261128143853';
+import { recordBook, teamPollHistory, headToHead } from './records.js?v=20261128143853';
 
 const ui = { confFilter: '', ncaaDraft: null, teamSort: { k: 'ovr', dir: -1 }, coachSort: { k: 'now', dir: -1 }, teamTab: 'season', h2hSort: { k: 'g', dir: -1 }, h2hFilter: 'all', memberSort: { k: 'titles', dir: -1 } };
 
@@ -207,8 +208,9 @@ export function renderOffseason() {
   const moved = t => prev[t.school] && prev[t.school].conference !== t.conference;
   const careers = coachCareers();
   syncCoachBonus(L);
+  const plan = syncRecruiting(L);
   const resumes = coachResumes(L);
-  const prestigeBadge = id => { const p = coachPrestige(resumes[id]); return `<span class="prestige p-${prestigeLabel(p).toLowerCase()}" title="Coach prestige ${p} (50 is average), from his career record, NCAA and MCWS trips and titles">${prestigeLabel(p)} · ${p}</span>`; };
+  const prestigeBadge = id => { const p = prestigeOf(L, resumes, id); return `<span class="prestige p-${prestigeLabel(p).toLowerCase()}" title="Coach prestige ${p} (50 is average), from his career record, NCAA and MCWS trips and titles">${prestigeLabel(p)} · ${p}</span>`; };
   const rec = t => prevRecs[t] ? `${prevRecs[t].w}-${prevRecs[t].l}` : '';
   // A rating with − and + buttons and its change since last season.
   const ratingCell = (t, k) => {
@@ -220,13 +222,21 @@ export function renderOffseason() {
     if (!t.dev) return '<td class="num muted small">New</td>';
     const left = pointsLeft(t), p = devTotal(t), cb = t.dev.cb || 0;
     const pb = t.dev.pb || 0, sg = x => `${x > 0 ? '+' : ''}${x}`;
-    const why = `Results and luck ${sg(t.dev.pts)}; program ${sg(pb)} (prestige ${t.dev.prestige}); coach ${sg(cb)}${t.coachId ? (t.dev.coachNew ? ` (new hire, ${fitLabel(t.dev.fit).toLowerCase()})` : '') : ' (no head coach)'}`;
+    const why = `Development: results and luck ${sg(t.dev.pts)}; coach ${sg(cb)}${t.coachId ? (t.dev.coachNew ? ` (new hire, ${fitLabel(t.dev.fit).toLowerCase()})` : '') : ' (no head coach)'}. Recruiting is applied to the ratings already.`;
     // For negative points, "left" counts down toward zero as ratings are lowered.
     const label = left === 0 ? 'all placed' : Math.sign(left) === Math.sign(p) && p !== 0 ? `${Math.abs(left)} ${p < 0 ? 'to take off' : 'to place'}` : `${Math.abs(left)} over`;
     return `<td class="num pts-cell"><b class="pts-big ${p > 0 ? 'good' : p < 0 ? 'bad' : ''}" title="${esc(why)}">${p > 0 ? '+' : ''}${p}</b>
       <div class="small muted pts-why">${sg(t.dev.pts)} results${pb ? ` · <span class="${pb > 0 ? 'good' : 'bad'}">${sg(pb)} program</span>` : ''}${cb ? ` · <span class="${cb > 0 ? 'good' : 'bad'}">${sg(cb)} coach</span>` : ''}</div>
-      <div class="small ${left ? 'warn-text' : 'muted'}">${label}</div>
+      <div class="small ${left ? 'warn-text' : 'muted'}">${label}</div>${recLine(t)}
       <div class="pts-btns">${left ? `<button class="btn sm" data-auto="${esc(t.school)}" title="Place the remaining points at random">Auto</button>` : ''}${left !== p ? `<button class="btn sm ghost" data-clear="${esc(t.school)}" title="Undo this team's placements">Reset</button>` : ''}</div></td>`;
+  };
+  // What recruiting, graduation and the portal did to a team (already in its ratings).
+  const recLine = t => {
+    const r = t.dev?.recruit;
+    if (!r) return '';
+    const sg = x => `${x > 0 ? '+' : ''}${x}`, dl = ['off', 'pit', 'def'].filter(k => r.delta[k]).map(k => `${sg(r.delta[k])} ${k.toUpperCase()}`).join(', ') || 'no change';
+    const tip = `Recruiting, graduation and the transfer portal, already in the ratings: ${dl}. ${r.cls ? `Signed the #${r.cls.rank} class (${r.cls.stars} stars). ` : ''}${r.lost ? `Lost ${r.lost} to the portal. ` : ''}${r.gained ? `Added ${r.gained} transfer${r.gained > 1 ? 's' : ''}.` : ''}`;
+    return `<div class="small rec-line" title="${esc(tip)}"><span class="stars">${r.cls ? starsLabel(r.cls.stars) : ''}</span> <span class="${r.total > 0 ? 'good' : r.total < 0 ? 'bad' : 'muted'}">${sg(r.total)} roster</span>${r.gained ? ` <span class="good">+${r.gained}T</span>` : ''}${r.lost ? ` <span class="bad">−${r.lost}T</span>` : ''}</div>`;
   };
   const coachCell = t => {
     const id = t.coachId;
@@ -236,7 +246,7 @@ export function renderOffseason() {
   const card = c => {
     const list = teams.filter(t => t.conference === c).sort((a, b) => a.school.localeCompare(b.school));
     return `<div class="card off-conf"><div class="row" style="margin-bottom:8px">${confLogo(c, 28)}<h2 style="margin:0">${esc(c)}</h2><span class="muted small">${list.length} team${list.length === 1 ? '' : 's'}</span><span class="spacer"></span><button class="btn sm" data-addto="${esc(c)}">+ Team</button></div>
-      ${list.length ? `<div class="table-wrap"><table class="off-table"><thead><tr><th>Team</th><th>Head coach</th><th class="num" title="Rating points earned from last season's results, plus luck">Points</th><th class="num">OFF</th><th class="num">PIT</th><th class="num">DEF</th><th class="num">OVR</th><th>Conference</th><th></th></tr></thead><tbody>
+      ${list.length ? `<div class="table-wrap"><table class="off-table"><thead><tr><th>Team</th><th>Head coach</th><th class="num" title="Development points to place: last season's results and luck, and the head coach. Recruiting is already in the ratings (shown under the points).">Points</th><th class="num">OFF</th><th class="num">PIT</th><th class="num">DEF</th><th class="num">OVR</th><th>Conference</th><th></th></tr></thead><tbody>
         ${list.map(t => `<tr data-row="${esc(t.school)}"><td><span class="team">${logoImg(t, 18)}${prev[t.school] ? `<a class="team-link" href="${teamHref(t.school)}">${esc(t.school)}</a>` : esc(t.school)}</span>${!prev[t.school] ? ' <span class="badge real">New</span>' : moved(t) ? ` <span class="badge manual" title="From ${esc(prev[t.school].conference)}">Moved</span>` : ''}${prev[t.school] ? `<div class="small muted">${rec(t.school)} in ${cur.year}${t.dev ? ` · <span class="prog-tag" title="Program prestige ${t.dev.prestige} (50 is average): recent winning, NCAA bids, MCWS trips, titles and final poll ranks, newer seasons counting most">${programLabel(t.dev.prestige)} ${t.dev.prestige}</span>` : ''}</div>` : ''}</td>
           ${coachCell(t)}${pointsCell(t)}
           ${['off', 'pit', 'def'].map(k => ratingCell(t, k)).join('')}
@@ -277,20 +287,34 @@ export function renderOffseason() {
   const carousel = `${hotSeatCard}<div class="card carousel" style="margin-top:14px">
     <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Coaching carousel</h2><span class="muted small">${open.length} open job${open.length === 1 ? '' : 's'} · ${avail.length} available coach${avail.length === 1 ? '' : 'es'} · ${d.moves.length} move${d.moves.length === 1 ? '' : 's'}</span><span class="spacer"></span><button class="btn sm" id="o-newcoach">+ New coach</button></div>
     <div class="carousel-grid">
-      <section><h3>Open jobs</h3>${open.length ? open.map(t => `<div class="job"><span class="team">${logoImg(t, 22)}<b>${esc(t.school)}</b></span><span class="muted small">${esc(t.conference)}${prev[t.school] ? ` · ${rec(t.school)}` : ''}</span><button class="btn sm primary" data-hire="${esc(t.school)}">Find a coach</button></div>`).join('') : '<p class="muted small">Every program has a head coach. Use ✕ next to a coach to open a job, or "Change" to hire someone away.</p>'}</section>
+      <section><h3>Open jobs</h3>${open.length ? open.map(t => `<div class="job"><span class="team">${logoImg(t, 22)}<b>${esc(t.school)}</b></span><span class="muted small">${esc(t.conference)}${prev[t.school] ? ` · ${rec(t.school)}` : ''}</span><button class="btn sm primary" data-hire="${esc(t.school)}">Find a coach</button><div class="small muted job-short">Shortlist: ${coachShortlist(L, t.school).slice(0, 3).map(c => esc(c.label)).join(' · ')}</div></div>`).join('') : '<p class="muted small">Every program has a head coach. Use ✕ next to a coach to open a job, or "Change" to hire someone away.</p>'}</section>
       <section><h3>Available</h3>${avail.length ? avail.slice(0, 12).map(c => `<div class="cand-mini"><a class="team-link" href="${coachHref(c.id)}"><b>${esc(c.name)}</b></a><span class="muted small">${c.seasons?.length ? cline(c) : 'No seasons yet'}</span></div>`).join('') + (avail.length > 12 ? `<p class="muted small">+${avail.length - 12} more on the Coaches page.</p>` : '') : '<p class="muted small">No coaches without a job.</p>'}</section>
       <section><h3>Moves this offseason</h3>${d.moves.length ? `<ol class="moves">${[...d.moves].reverse().map(m => `<li>${moveLine(m)}</li>`).join('')}</ol>` : '<p class="muted small">No changes yet.</p>'}</section>
     </div></div>`;
+  // ---- recruiting and the portal ----
+  const recruitCard = plan ? (() => {
+    const cls = Object.entries(plan.classes).filter(([sc]) => T0[sc]).sort((a, b) => a[1].rank - b[1].rank);
+    const starSel = (sc, c) => `<select data-stars="${esc(sc)}" aria-label="${esc(sc)} class stars"><option value="">Auto (${c.override ? '—' : c.stars}★)</option>${[5, 4, 3, 2, 1].map(n => `<option value="${n}" ${d.recruit.stars[sc] === n ? 'selected' : ''}>${starsLabel(n)}</option>`).join('')}</select>`;
+    const clsRow = ([sc, c]) => `<tr><td class="num">${c.rank}</td><td><span class="team">${logoImg(T0[sc], 18)}${esc(sc)}</span></td><td class="stars">${starsLabel(c.stars)}${c.override ? ' <span class="badge manual">Set</span>' : ''}</td><td class="num">${c.value}</td><td>${starSel(sc, c)}</td></tr>`;
+    const names = Object.keys(T0).sort();
+    const ents = plan.entries.filter(e => T0[e.from]);
+    const destSel = e => `<select data-portal="${esc(e.id)}" aria-label="Destination"><option value="__auto" ${d.recruit.portal[e.id] === undefined ? 'selected' : ''}>Auto${d.recruit.portal[e.id] === undefined && e.to ? ` (${esc(e.to)})` : ''}</option><option value="" ${d.recruit.portal[e.id] === '' ? 'selected' : ''}>Stays at ${esc(e.from)}</option>${names.filter(x => x !== e.from).map(x => `<option ${d.recruit.portal[e.id] === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
+    const entRow = e => `<tr><td class="stars">${starsLabel(e.stars)}</td><td>${POS[e.pos]} <span class="muted small">(${e.pos.toUpperCase()} ${e.share}, through ${e.until})</span></td><td><span class="team">${logoImg(T0[e.from], 18)}${esc(e.from)}</span><div class="small muted">${esc(e.reason)}</div></td><td>${e.to ? `<span class="team">${logoImg(T0[e.to], 18)}<b>${esc(e.to)}</b></span>` : '<span class="muted">Stays</span>'}</td><td>${destSel(e)}</td></tr>`;
+    return `<div class="card recruit" style="margin-top:14px"><div class="row" style="margin-bottom:6px"><h2 style="margin:0">Recruiting</h2><span class="muted small">${cls.length} classes · ${ents.filter(e => e.to).length} transfer${ents.filter(e => e.to).length === 1 ? '' : 's'}</span><span class="spacer"></span>${Object.keys(d.recruit.stars).length || Object.keys(d.recruit.portal).length ? '<button class="btn sm ghost" id="o-recreset">Undo overrides</button>' : ''}</div>
+      <p class="small muted" style="margin:0 0 10px">Every school signs a class. Program prestige, the head coach, last season's record and a little luck decide how good it is. A class helps a bit as freshmen and fully by its third year, then graduates after four. Players also leave through the portal, more often after a coaching change or a losing season, and land where the program, coach, playing time and distance suit them. All of this is already in each team's ratings; the points to place are development. Set a class's stars or send a transfer elsewhere to override.</p>
+      <div class="recruit-grid"><section><h3>Class rankings</h3><div class="table-wrap"><table class="rec-table"><thead><tr><th class="num">#</th><th>School</th><th>Class</th><th class="num" title="Rating points the class adds over its four years">Value</th><th>Override</th></tr></thead><tbody>${cls.slice(0, 25).map(clsRow).join('')}</tbody></table></div>${cls.length > 25 ? `<details><summary class="small">All ${cls.length} classes</summary><div class="table-wrap"><table class="rec-table"><tbody>${cls.slice(25).map(clsRow).join('')}</tbody></table></div></details>` : ''}</section>
+      <section><h3>Transfer portal</h3>${ents.length ? `<div class="table-wrap"><table class="rec-table"><thead><tr><th>Rating</th><th>Player</th><th>Leaving</th><th>Going to</th><th>Override</th></tr></thead><tbody>${ents.map(entRow).join('')}</tbody></table></div>` : '<p class="muted small">Nobody entered the portal.</p>'}</section></div></div>`;
+  })() : '';
   const removed = Object.keys(d.removed || {});
   let unplaced = teams.filter(t => t.dev && pointsLeft(t) !== 0).length;
   const ptsStatus = n => n ? `${n} team${n === 1 ? ' has' : 's have'} points to place or ${n === 1 ? 'is' : 'are'} over budget` : 'Every team\'s points are placed';
   app.innerHTML = `
     <div class="section-head"><h1>${d.year} Offseason</h1><span class="muted">${teams.length} teams in ${new Set(teams.map(t => t.conference)).size} conferences</span><span class="spacer"></span>
       <button class="btn" id="o-conf">+ Add conference</button><button class="btn" id="o-team">+ Add team</button><button class="btn primary" id="o-start">Start the ${d.year} season</button></div>
-    <div class="hint">Set up the ${d.year} season. Each team earned <b>rating points</b> from last season (a winning record and a deep postseason run earn more; teams near the top lose some to graduation; plus some luck). The <b>Points</b> column shows what each team has to place: use − and + on OFF, PIT and DEF to put them where they make sense (a team with negative points takes them off). <b>Auto</b> places a team's remaining points at random, and <b>Reset</b> undoes its placements. Move teams with the <b>Conference</b> menus, add teams or conferences, and run the coaching carousel. Nothing is scheduled until you start the season.</div>
+    <div class="hint">Set up the ${d.year} season. Every team has already signed a <b>recruiting class</b>, lost its seniors and seen players come and go in the <b>transfer portal</b> (see Recruiting below); that's in its ratings now. On top of that, each team earned <b>development points</b> from last season (a winning record, beating expectations and a deep postseason run earn more; plus the head coach and some luck). The <b>Points</b> column shows what each team has to place: use − and + on OFF, PIT and DEF to put them where they make sense (a team with negative points takes them off). <b>Auto</b> places a team's remaining points at random, and <b>Reset</b> undoes its placements. Move teams with the <b>Conference</b> menus, add teams or conferences, and run the coaching carousel. Nothing is scheduled until you start the season.</div>
     ${warnings.length ? `<div class="hint warn" style="margin-top:10px">${warnings.map(esc).join('<br>')}</div>` : ''}
     ${removed.length ? `<div class="card" style="margin-top:14px"><b>Leaving the dynasty:</b> ${removed.map(t => `<span class="chip-static">${esc(t)} <button class="btn sm" data-restore="${esc(t)}">Bring back</button></span>`).join(' ')}</div>` : ''}
-    <div style="margin-top:14px">${carousel}</div>
+    <div style="margin-top:14px">${carousel}</div>${recruitCard}
     <div class="row" style="margin:16px 0 0"><h2 style="margin:0">Teams</h2><span class="muted small" id="o-ptsstatus">${ptsStatus(unplaced)}</span><span class="spacer"></span><button class="btn sm" id="o-autoall" ${unplaced ? '' : 'disabled'}>Auto-place all remaining</button><button class="btn sm ghost" id="o-clearall">Reset all</button></div>
     <div class="off-grid" style="margin-top:10px">${confs.filter(c => !isIndependent(c) || teams.some(t => t.conference === c)).map(card).join('')}</div>`;
   const T = d.teams;
@@ -336,6 +360,9 @@ export function renderOffseason() {
     t.coachId = null; d.moves.push({ type: 'fire', coach: id, school: t.school });
     changed({ progress: false }); toast(`${t.school}'s head coach job is open.`);
   }));
+  $$('[data-stars]').forEach(sel => (sel.onchange = () => { if (sel.value) d.recruit.stars[sel.dataset.stars] = Number(sel.value); else delete d.recruit.stars[sel.dataset.stars]; changed({ progress: false }); }));
+  $$('[data-portal]').forEach(sel => (sel.onchange = () => { if (sel.value === '__auto') delete d.recruit.portal[sel.dataset.portal]; else d.recruit.portal[sel.dataset.portal] = sel.value; changed({ progress: false }); }));
+  const rr = $('#o-recreset'); if (rr) rr.onclick = () => { d.recruit = { stars: {}, portal: {} }; changed({ progress: false }); };
   $$('[data-keep]').forEach(b => (b.onclick = () => { d.kept[b.dataset.keep] = true; changed({ progress: false }); toast(`${b.dataset.keep} keeps its coach.`); }));
   $$('[data-unkeep]').forEach(b => (b.onclick = () => { delete d.kept[b.dataset.unkeep]; changed({ progress: false }); }));
   $('#o-newcoach').onclick = async () => { const n = await askCoachName('Add a coach'); if (n) { newCoach(L, n); changed({ progress: false }); toast(`${n} added as an available coach.`); } else ctx.render(); };
@@ -362,19 +389,28 @@ function hireModal(d, school) {
   const devOn = S().settings?.development !== 'none' && T[school].dev;
   const cands = Object.values(L.coaches || {}).filter(c => c.id !== current).map(c => {
     const k = careers[c.id] || { w: 0, l: 0, seasons: [], titles: 0, mcws: 0, ncaa: 0 };
-    const pr = coachPrestige(resumes[c.id]);
+    const pr = prestigeOf(L, resumes, c.id);
     // What hiring him would do to this team's points (a returning coach counts as staying).
     const isNew = c.id !== T[school].dev?.coach0, amp = 0.8 + (T[school].dev?.prestige ?? 50) / 250;
     const bonus = isNew ? Math.round(coachBonus(pr, true) * amp) : coachBonus(pr, false);
     return { ...c, ...k, pr, bonus, at: coachSchool(T, c.id), pct: k.w + k.l ? k.w / (k.w + k.l) : 0 };
   }).sort((a, b) => (a.at ? 1 : 0) - (b.at ? 1 : 0) || b.pr - a.pr || b.titles - a.titles || b.pct - a.pct || a.name.localeCompare(b.name));
+  // The search committee's shortlist: named coaches and unnamed candidates
+  // (named when hired).
+  const amp = 0.8 + (T[school].dev?.prestige ?? 50) / 250;
+  const short = coachShortlist(L, school).filter(c => c.id !== current);
+  const srow = (c, i) => { const bonus = Math.round(coachBonus(c.prestige, true) * amp);
+    return `<div class="cand"><div class="cand-main"><b>${esc(c.label)}</b>${c.kind === 'unnamed' ? ' <span class="badge">Unnamed</span>' : ''}<div class="small muted">${esc(c.note)}</div></div>
+    <div class="cand-stats"><span title="${c.kind === 'unnamed' ? 'Starting prestige from his pedigree; his record takes over once he coaches' : 'Coach prestige (50 is average)'}"><b>${c.prestige}</b><span class="muted small">${prestigeLabel(c.prestige)}</span></span>${devOn ? `<span title="Rating points he'd likely add this offseason (a new hire's first year is a roll)"><b class="${bonus > 0 ? 'good' : bonus < 0 ? 'bad' : ''}">${bonus > 0 ? '+' : ''}${bonus}</b><span class="muted small">Expected</span></span>` : ''}</div>
+    <button class="btn sm ${c.kind === 'head' ? '' : 'primary'}" data-short="${i}">${c.kind === 'head' ? 'Hire away' : 'Hire'}</button></div>`; };
   const row = c => `<div class="cand"><div class="cand-main"><b>${esc(c.name)}</b>
       <div class="small muted">${c.at ? `Head coach at ${esc(c.at)}` : 'Available'}${c.seasons.length ? ` · ${c.seasons.length} season${c.seasons.length > 1 ? 's' : ''}` : ' · No seasons yet'}</div></div>
     <div class="cand-stats"><span><b>${c.w}-${c.l}</b><span class="muted small">${c.w + c.l ? fmtPctLocal(c.pct) : ''}</span></span><span title="NCAA tournaments"><b>${c.ncaa}</b><span class="muted small">NCAA</span></span><span title="MCWS trips"><b>${c.mcws}</b><span class="muted small">MCWS</span></span><span title="National titles"><b>${c.titles}</b><span class="muted small">Titles</span></span><span title="Coach prestige (50 is average)"><b>${c.pr}</b><span class="muted small">${prestigeLabel(c.pr)}</span></span>${devOn ? `<span title="Rating points he'd likely add to ${esc(school)} this offseason. A new hire's first year is a roll: it can go better or worse than this."><b class="${c.bonus > 0 ? 'good' : c.bonus < 0 ? 'bad' : ''}">${c.bonus > 0 ? '+' : ''}${c.bonus}</b><span class="muted small">${c.id !== T[school].dev?.coach0 ? 'Expected' : 'Points'}</span></span>` : ''}</div>
     <button class="btn sm ${c.at ? '' : 'primary'}" data-pick="${c.id}">${c.at ? 'Hire away' : 'Hire'}</button></div>`;
   modal.innerHTML = `<div class="modal-head"><h2>${esc(school)} head coach</h2><button class="btn ghost" data-x>✕</button></div>
     <div class="modal-body"><p class="small muted" style="margin-top:0">${current ? `Replacing ${esc(coachName(L, current))}, who becomes available.` : 'This job is open.'} Hiring a coach from another program opens that job.${devOn ? ` A coach's <b>prestige</b> (career record, NCAA and MCWS trips, titles; 50 is average) adds rating points this offseason, and a new hire's prestige counts double, so a big name can turn a program around faster. It isn't guaranteed: each new hire's first year is a roll, and some flop. ${esc(school)}'s program prestige is ${T[school].dev?.prestige ?? '—'}${T[school].dev ? ` (${programLabel(T[school].dev.prestige)})` : ''}; bigger programs magnify a hire either way.` : ''}</p>
-      <div class="cand-list">${cands.map(row).join('') || '<p class="muted">No other coaches in the dynasty yet.</p>'}</div></div>
+      <h3 style="margin:4px 0 6px">Shortlist</h3><div class="cand-list short-list">${short.map(srow).join('')}</div>
+      <details style="margin-top:10px"><summary class="small">Every coach in the dynasty (${cands.length})</summary><div class="cand-list">${cands.map(row).join('') || '<p class="muted">No other coaches in the dynasty yet.</p>'}</div></details></div>
     <div class="modal-foot"><button class="btn" id="hm-new">+ New coach</button><span class="spacer"></span><button class="btn" data-x>Cancel</button></div>`;
   $$('[data-x]', modal).forEach(b => (b.onclick = () => modal.close()));
   modal.onclose = () => ctx.render();
@@ -387,6 +423,17 @@ function hireModal(d, school) {
     toast(from ? `${coachName(L, id)} leaves ${from} for ${school}. ${from} needs a new coach.` : `${coachName(L, id)} is ${school}'s head coach.`);
   };
   $$('[data-pick]', modal).forEach(b => (b.onclick = () => hire(b.dataset.pick)));
+  $$('[data-short]', modal).forEach(b => (b.onclick = async () => {
+    const c = short[Number(b.dataset.short)];
+    if (c.kind !== 'unnamed') return hire(c.id);
+    modal.onclose = null; modal.close(); await new Promise(r => setTimeout(r, 0));
+    const n = await askCoachName(`Name the new ${school} head coach (${c.label})`);
+    if (!n) return ctx.render();
+    const was = T[school].coachId, id = hireUnnamed(L, school, c, n);
+    if (was) d.moves.push({ type: 'fire', coach: was, school });
+    d.moves.push({ type: 'hire', coach: id, school });
+    changed({ progress: false }); toast(`${n} (${c.label}) is ${school}'s head coach.`);
+  }));
   $('#hm-new', modal).onclick = async () => { modal.onclose = null; modal.close(); await new Promise(r => setTimeout(r, 0)); const n = await askCoachName(`New head coach for ${school}`); if (n) hire(newCoach(L, n)); else ctx.render(); };
   modal.showModal();
 }
@@ -605,6 +652,13 @@ export function renderTeamPage(name) {
         <p class="small muted" style="margin:6px 0 0">Change since the preseason, from results so far. Ratings rise with wins over better teams and fall with losses to weaker ones.</p>
         ${inSeason ? `<div class="row" style="margin-top:10px">${['off', 'pit', 'def'].map(k => `<label class="field" style="width:80px">${k.toUpperCase()} <input type="number" min="40" max="99" data-r="${k}" value="${t[k]}"></label>`).join('')}</div>` : ''}
       </div>
+      ${t.units?.length ? (() => {
+        const rows = [...t.units].sort((a, b) => (a.kind === 'transfer') - (b.kind === 'transfer') || b.year - a.year).map(u => { const x = describeUnit(u, s.year); return `<tr><td>${esc(x.title)}${x.sub ? ` <span class="muted small">· ${esc(x.sub)}</span>` : ''}</td><td class="num">+${x.add.toFixed(1)}</td><td class="muted small">${x.yearsLeft > 1 ? `${x.yearsLeft} seasons left` : 'Final season'}</td></tr>`; }).join('');
+        const tr = s.recruiting?.portal || [], out = tr.filter(e => e.from === name), inn = tr.filter(e => e.to === name);
+        return `<div class="card team-pipeline" style="margin-top:16px"><h2>Roster pipeline</h2><div class="table-wrap"><table class="rec-table"><thead><tr><th>Group</th><th class="num" title="Rating points it adds this season (a class adds 35% as freshmen, 70% as sophomores, all of it after that)">Adds</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+          ${out.length || inn.length ? `<p class="small" style="margin:8px 0 0">${inn.length ? `<span class="good">Portal in:</span> ${inn.map(e => `${starsLabel(e.stars)} ${POS[e.pos]} from ${esc(e.from)}`).join(', ')}` : ''}${inn.length && out.length ? ' · ' : ''}${out.length ? `<span class="bad">Portal out:</span> ${out.map(e => `${starsLabel(e.stars)} ${POS[e.pos]} to ${esc(e.to)}`).join(', ')}` : ''}</p>` : ''}
+          <p class="small muted" style="margin:6px 0 0">Recruiting classes and transfers on the team. Each offseason the ratings move toward what this talent supports, so a strong pipeline keeps a team good.</p></div>`;
+      })() : ''}
     <div class="card" style="margin-top:16px"><h2>Schedule & results</h2>${teamScheduleRows(s, name, t, games)}</div>
     ${pollPts.length ? `<div class="card" style="margin-top:16px"><h2>Poll history</h2>${pollChart(pollPts, t.color === '#000000' || t.color === '#FFFFFF' ? t.altColor : t.color)}</div>` : ''}
     ${inSeason ? `<div class="card" style="margin-top:16px"><h2>Commissioner edits</h2>

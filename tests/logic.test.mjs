@@ -376,10 +376,54 @@ assert.deepEqual(draftWarnings(league), []);
     const pp = programPrestiges(league, d.teams), vals = Object.values(pp).sort((a, b) => a - b), med = vals[vals.length >> 1];
     assert.ok(pp[s.post.champion] > med + 10, `champion prestige ${pp[s.post.champion]} vs median ${med}`);
     assert.ok(programBonus(90) > 0 && programBonus(50) === 0 && programBonus(15) < 0);
-    assert.ok(withDev.every(t => t.dev.pb === programBonus(t.dev.prestige)), 'program points come from prestige');
+    assert.ok(withDev.every(t => t.dev.pb === 0), 'program prestige works through recruiting, not points');
     assert.equal(hireFit(2020, 'A', 'c1'), hireFit(2020, 'A', 'c1'), 'a hire\'s fit is fixed');
     const fits = Array.from({ length: 400 }, (_, i) => hireFit(2020, 'S' + i, 'c'));
     assert.ok(fits.some(f => f < 0.3) && fits.some(f => f > 1.4), 'some hires flop, some take off'); }
+  // Recruiting: every team signs a class, the portal moves a few players, and
+  // the change lands on the ratings before development is placed.
+  { const { syncRecruiting, coachShortlist, hireUnnamed, prestigeOf } = await import('../js/league.js');
+    const { pipeline, STAR_VALUE } = await import('../js/recruiting.js');
+    const plan = syncRecruiting(league);
+    assert.ok(plan && withDev.every(t => plan.classes[t.school] && t.dev.recruit), 'a class for every team');
+    const stars = Object.values(plan.classes).map(c => c.stars);
+    assert.ok(stars.includes(5) && stars.includes(2) && stars.every(n => n >= 1 && n <= 5));
+    for (const t of withDev) for (const k of ['off', 'pit', 'def']) assert.equal(t.dev.start[k], Math.min(99, Math.max(40, t.dev.prev[k] + t.dev.recruit.delta[k])));
+    const moved = plan.entries.filter(e => e.to);
+    assert.ok(moved.length >= 3, `portal moves ${moved.length}`);
+    const per = {}; for (const e of moved) per[e.to] = (per[e.to] || 0) + 1;
+    assert.ok(Object.values(per).every(n => n <= 3), 'at most three transfers per school');
+    // Stable: syncing again changes nothing, and keeps placements.
+    const u = withDev.find(x => x.off < 95); u.off += 1;
+    const snap = JSON.stringify(withDev.map(t => [t.off, t.pit, t.def, t.dev.start]));
+    syncRecruiting(league);
+    assert.equal(JSON.stringify(withDev.map(t => [t.off, t.pit, t.def, t.dev.start])), snap, 're-syncing is stable');
+    u.off -= 1;
+    // Overrides: a five-star class for the weakest program; keeping a player home.
+    const weakest = Object.keys(plan.classes).sort((a, b) => plan.classes[b].rank - plan.classes[a].rank)[0];
+    d.recruit.stars[weakest] = 5;
+    const e0 = moved[0]; d.recruit.portal[e0.id] = '';
+    const before = d.teams[weakest].dev.start;
+    const p2 = syncRecruiting(league);
+    assert.equal(p2.classes[weakest].stars, 5); assert.equal(p2.classes[weakest].value, STAR_VALUE[5]);
+    assert.ok(p2.classes[weakest].rank <= 8, "a five-star class ranks near the top");
+    assert.ok(['off', 'pit', 'def'].reduce((n, k) => n + d.teams[weakest].dev.start[k] - before[k], 0) >= 1, 'the better class shows up in the ratings');
+    assert.ok(!p2.entries.find(x => x.id === e0.id).to, 'the player stays home');
+    delete d.recruit.stars[weakest]; delete d.recruit.portal[e0.id]; syncRecruiting(league);
+    // Units carry over: a class adds 35% in year one, all of it by year three.
+    assert.ok(p2.units[weakest].some(x => x.kind === 'class' && x.year === d.year));
+    assert.equal(pipeline([{ kind: 'class', year: 2017, pts: { off: 10, pit: 0, def: 0 } }], 2017).off, 3.5);
+    assert.equal(pipeline([{ kind: 'class', year: 2017, pts: { off: 10, pit: 0, def: 0 } }], 2019).off, 10);
+    assert.equal(pipeline([{ kind: 'class', year: 2017, pts: { off: 10, pit: 0, def: 0 } }], 2021).off, 0, 'graduated');
+    // The coaching search: a shortlist with named and unnamed candidates.
+    const open = withDev[3].school, list = coachShortlist(league, open);
+    assert.ok(list.length >= 5 && list.length <= 6 && list.some(c => c.kind === 'unnamed') && list.every(c => c.label && c.prestige >= 0));
+    assert.deepEqual(coachShortlist(league, open), list, 'the shortlist is fixed for the offseason');
+    const was = d.teams[open].coachId, cand = list.find(c => c.kind === 'unnamed');
+    const id = hireUnnamed(league, open, cand, 'Pat Assistant');
+    assert.equal(d.teams[open].coachId, id); assert.equal(coachName(league, id), 'Pat Assistant');
+    assert.equal(prestigeOf(league, coachResumes(league), id), cand.prestige, 'his pedigree is his prestige until he coaches');
+    hireCoach(d.teams, open, was); syncCoachBonus(league); syncRecruiting(league); }
   const champ = d.teams[s.post.champion];
   const recs = records(s), byWp = withDev.filter(t => recs[t.school]).sort((a, b) => recs[b.school].w / (recs[b.school].w + recs[b.school].l) - recs[a.school].w / (recs[a.school].w + recs[a.school].l));
   const avg = l => l.reduce((n, t) => n + t.dev.pts, 0) / l.length;

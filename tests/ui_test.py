@@ -201,13 +201,36 @@ try:
             pg.select_option(f"select[data-dconf='{t}']", "Summit"); pg.wait_for_timeout(150)
         pg.click("button[data-addto='Summit']"); pg.fill("#f-school", "Omaha"); pg.fill("#f-coach", "Pat Casey"); pg.click("#f-save"); pg.wait_for_timeout(300)
         # Coaching carousel: Oklahoma hires Green Bay's coach, Green Bay hires someone new
-        pg.click("button[data-hire='Oklahoma']"); pg.wait_for_selector("dialog[open] .cand")
+        pg.click("button[data-hire='Oklahoma']"); pg.wait_for_selector("dialog[open] .short-list .cand")
+        assert pg.locator("dialog[open] .short-list .cand").count() >= 4, "a shortlist of candidates"
+        assert pg.locator("dialog[open] .short-list .badge", has_text="Unnamed").count() >= 1, "unnamed candidates on the shortlist"
+        pg.screenshot(path=f"{OUT}/15a-shortlist.png")
+        pg.click("dialog[open] details summary")
         pg.locator("dialog[open] .cand", has_text="Roman Foore").locator("[data-pick]").click(); pg.wait_for_timeout(300)
         assert pg.locator(".job", has_text="Green Bay").count() == 1, "Green Bay job is open"
         assert "leaves Green Bay for" in pg.locator(".moves").inner_text(), "move logged"
         pg.locator(".job", has_text="Green Bay").locator("[data-hire]").click(); pg.wait_for_selector("#hm-new")
         pg.click("#hm-new"); pg.wait_for_selector("#cn-name")
         pg.fill("#cn-name", "Sam Newman"); pg.click("#cn-save"); pg.wait_for_timeout(300)
+        # An unnamed shortlist candidate: fire Iowa's coach, hire "<school> assistant", name him on hire
+        pg.locator(".off-table tr", has_text="Iowa").first.locator("[data-fire]").click(); pg.wait_for_timeout(300)
+        pg.locator(".job", has_text="Iowa").locator("[data-hire]").click(); pg.wait_for_selector("dialog[open] .short-list")
+        unnamed = pg.locator("dialog[open] .short-list .cand", has=pg.locator(".badge", has_text="Unnamed")).first
+        label = unnamed.locator("b").first.inner_text()
+        unnamed.locator("[data-short]").click(); pg.wait_for_selector("#cn-name")
+        pg.fill("#cn-name", "Alex Pedigree"); pg.click("#cn-save"); pg.wait_for_timeout(400)
+        assert pg.locator(".off-table tr", has_text="Iowa").first.locator(".coach-cell", has_text="Alex Pedigree").count() == 1, f"hired {label} as Alex Pedigree"
+        # Recruiting: class rankings and the portal, with overrides
+        assert pg.locator(".recruit h2", has_text="Recruiting").count() == 1, "recruiting card"
+        assert pg.locator(".recruit .rec-table tbody tr").count() >= 25
+        school = pg.locator(".recruit select[data-stars]").nth(12).get_attribute("data-stars")
+        pg.select_option(f"select[data-stars='{school}']", "5"); pg.wait_for_timeout(400)
+        assert pg.locator(".recruit .rec-table tr", has_text=school).first.locator(".badge", has_text="Set").count() == 1, "stars override"
+        if pg.locator("select[data-portal]").count():
+            pg.locator("select[data-portal]").first.select_option(index=1); pg.wait_for_timeout(400)
+            assert "Stays" in pg.locator(".recruit section", has_text="Transfer portal").inner_text(), "keep a player home"
+        assert pg.evaluate("Math.max(0, document.documentElement.scrollWidth - innerWidth)") <= 1, "no sideways page scroll"
+        pg.screenshot(path=f"{OUT}/15c-recruiting.png", full_page=True)
         # Rating points: one more point on Texas's offense puts it one over budget
         row = pg.locator(".off-table tr", has_text="Texas Tech").first
         before = row.locator(".pts-cell").inner_text()
@@ -230,6 +253,8 @@ try:
         assert "Summit" in pg.content() and "Omaha" in pg.content()
         pg.goto(url + "#/team/Oklahoma"); pg.wait_for_timeout(300)
         assert "Roman Foore" in pg.content()
+        assert pg.locator(".team-pipeline h2", has_text="Roster pipeline").count() == 1, "pipeline card"
+        assert "2017 class" in pg.locator(".team-pipeline").inner_text()
         pg.screenshot(path=f"{OUT}/16c-team-2017.png", full_page=True)
         pg.click("[data-ttab=history]"); pg.wait_for_timeout(250)
         pg.screenshot(path=f"{OUT}/16c2-team-history.png", full_page=True)
