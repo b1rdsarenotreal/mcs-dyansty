@@ -1,15 +1,15 @@
 // League (dynasty) lifecycle: creating the league, saving results,
 // simulating, adding teams and conferences, and rolling into new seasons.
 
-import { START_YEAR, CONFERENCES, COACHES, seedTeams, makeTeam, fillSite } from './data.js?v=20261128144618';
-import { generateSchedule, blankGame, DAY_ORDER, DEFAULT_REG_WEEKS, confWeeksFor, confRounds, confSeriesCounts } from './schedule.js?v=20261128144618';
-import { simulateGame, estimateHitsErrors } from './sim.js?v=20261128144618';
-import { recruitingPlan, applyPlan, legacyUnits, pipeline } from './recruiting.js?v=20261128144618';
-import { generatePoll, releaseDuePolls } from './polls.js?v=20261128144618';
-import { replayRatings, ensureBase } from './ratings.js?v=20261128144618';
-import { progress, lockField, postWeeks, allEvents, regWeeksOf, DEFAULT_NCAA, pickConfHosts, postseasonFinish, citySiteNames, wsTeams } from './postseason.js?v=20261128144618';
-import { isFinal, records, INDEPENDENT, NPI_DIALS } from './standings.js?v=20261128144618';
-import { rng, normal, clamp, hashStr } from './util.js?v=20261128144618';
+import { START_YEAR, CONFERENCES, COACHES, seedTeams, makeTeam, fillSite } from './data.js?v=20261128151657';
+import { generateSchedule, blankGame, DAY_ORDER, DEFAULT_REG_WEEKS, confWeeksFor, confRounds, confSeriesCounts } from './schedule.js?v=20261128151657';
+import { simulateGame, estimateHitsErrors } from './sim.js?v=20261128151657';
+import { recruitingPlan, applyPlan, legacyUnits, pipeline } from './recruiting.js?v=20261128151657';
+import { generatePoll, releaseDuePolls } from './polls.js?v=20261128151657';
+import { replayRatings, ensureBase } from './ratings.js?v=20261128151657';
+import { progress, lockField, postWeeks, allEvents, regWeeksOf, DEFAULT_NCAA, pickConfHosts, postseasonFinish, citySiteNames, wsTeams } from './postseason.js?v=20261128151657';
+import { isFinal, records, INDEPENDENT, NPI_DIALS } from './standings.js?v=20261128151657';
+import { rng, normal, clamp, hashStr } from './util.js?v=20261128151657';
 
 export const SCHEMA_VERSION = 4;
 
@@ -450,6 +450,20 @@ export function syncRecruiting(league) {
 }
 
 // ---------- the coaching search ----------
+// How attractive a head coaching job is, 0-100: mostly the program's
+// prestige, then its conference (the members' average prestige) and the
+// talent on hand. A coach only leaves for a job at least STEP_UP better.
+export const STEP_UP = 8;
+export function jobAppeal(teams, prog) {
+  const conf = {};
+  for (const t of Object.values(teams)) if (t.conference !== INDEPENDENT) (conf[t.conference] ||= []).push(prog[t.school] ?? 50);
+  const avg = l => l.reduce((a, b) => a + b, 0) / l.length;
+  return Object.fromEntries(Object.values(teams).map(t => {
+    const g = t.dev?.prev || t, talent = clamp(50 + (0.4 * g.off + 0.4 * g.pit + 0.2 * g.def - 70) * 2.5, 0, 100);
+    const p = prog[t.school] ?? 50, c = conf[t.conference] ? avg(conf[t.conference]) : p;
+    return [t.school, Math.round(0.5 * p + 0.3 * c + 0.2 * talent)];
+  }));
+}
 // When a job opens, a shortlist of about six: the best coaches without a
 // job, head coaches at smaller programs who have been winning, and unnamed
 // candidates (a top program's assistant, a small-school winner) who get a
@@ -464,10 +478,12 @@ export function coachShortlist(league, school) {
   // Available coaches, best first.
   const free = Object.values(league.coaches || {}).filter(c => !busy.has(c.id) && res[c.id]?.seasons).map(c => ({ c, p: prestigeOf(league, res, c.id) })).sort((a, b) => b.p - a.p);
   for (const { c, p } of free.slice(0, 2)) out.push({ kind: 'available', id: c.id, label: c.name, note: `Available · ${res[c.id].w}-${res[c.id].l} career`, prestige: p });
-  // Winning head coaches at programs below this one.
-  const climbers = Object.values(T).filter(t => t.school !== school && t.coachId && (prog[t.school] ?? 50) < myP + 5 && res[t.coachId]?.seasons >= 2)
+  // Head coaches for whom this job is a clear step up (a better job by
+  // program, conference and roster), who coached their team last season.
+  const appeal = jobAppeal(T, prog), mine = appeal[school] ?? 50;
+  const climbers = Object.values(T).filter(t => t.school !== school && t.coachId && !(t.dev?.coach0 && t.dev.coach0 !== t.coachId) && res[t.coachId]?.seasons >= 2 && (appeal[t.school] ?? 50) <= mine - STEP_UP)
     .map(t => ({ t, p: prestigeOf(league, res, t.coachId) })).filter(x => x.p >= 52).sort((a, b) => b.p - a.p);
-  for (const { t, p } of climbers.slice(0, 2)) out.push({ kind: 'head', id: t.coachId, label: coachName(league, t.coachId), note: `Head coach at ${t.school} · ${res[t.coachId].w}-${res[t.coachId].l}`, prestige: p, at: t.school });
+  for (const { t, p } of climbers.slice(0, 3)) out.push({ kind: 'head', id: t.coachId, label: coachName(league, t.coachId), note: `Head coach at ${t.school} · ${res[t.coachId].w}-${res[t.coachId].l} · step up: job ${appeal[t.school]} → ${mine}`, prestige: p, at: t.school });
   // Unnamed: assistants from the best programs, and a small-school winner.
   const powers = Object.keys(T).filter(s => s !== school).sort((a, b) => (prog[b] ?? 50) - (prog[a] ?? 50)).slice(0, 8);
   const pick = () => powers.splice(Math.floor(r() * powers.length), 1)[0];

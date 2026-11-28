@@ -419,6 +419,13 @@ assert.deepEqual(draftWarnings(league), []);
     const open = withDev[3].school, list = coachShortlist(league, open);
     assert.ok(list.length >= 5 && list.length <= 6 && list.some(c => c.kind === 'unnamed') && list.every(c => c.label && c.prestige >= 0));
     assert.deepEqual(coachShortlist(league, open), list, 'the shortlist is fixed for the offseason');
+    // Sitting head coaches only appear when the job is a clear step up for them.
+    { const { jobAppeal, STEP_UP, programPrestiges } = await import('../js/league.js');
+      const ap = jobAppeal(d.teams, programPrestiges(league, d.teams));
+      const byAppeal = Object.keys(ap).sort((a, b) => ap[b] - ap[a]);
+      for (const sc of [byAppeal[0], byAppeal[byAppeal.length >> 1], byAppeal[byAppeal.length - 1]]) for (const c of coachShortlist(league, sc).filter(c => c.kind === 'head'))
+        assert.ok(ap[c.at] <= ap[sc] - STEP_UP, `${c.label} would leave ${c.at} (${ap[c.at]}) for ${sc} (${ap[sc]})`);
+      assert.ok(!coachShortlist(league, byAppeal[byAppeal.length - 1]).some(c => c.kind === 'head'), 'nobody leaves a better job for the worst one'); }
     const was = d.teams[open].coachId, cand = list.find(c => c.kind === 'unnamed');
     const id = hireUnnamed(league, open, cand, 'Pat Assistant');
     assert.equal(d.teams[open].coachId, id); assert.equal(coachName(league, id), 'Pat Assistant');
