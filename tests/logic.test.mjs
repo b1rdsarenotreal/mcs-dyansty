@@ -392,7 +392,8 @@ assert.deepEqual(draftWarnings(league), []);
     const moved = plan.entries.filter(e => e.to);
     assert.ok(moved.length >= 3, `portal moves ${moved.length}`);
     const per = {}; for (const e of moved) per[e.to] = (per[e.to] || 0) + 1;
-    assert.ok(Object.values(per).every(n => n <= 3), 'at most three transfers per school');
+    assert.ok(Object.values(per).every(n => n <= 2), 'at most two transfers per school');
+    assert.ok(Object.keys(per).length >= moved.length * 0.6, `transfers spread out: ${Object.keys(per).length} schools for ${moved.length}`);
     // Stable: syncing again changes nothing, and keeps placements.
     const u = withDev.find(x => x.off < 95); u.off += 1;
     const snap = JSON.stringify(withDev.map(t => [t.off, t.pit, t.def, t.dev.start]));

@@ -13,9 +13,9 @@
 // the same class every year stands still; better classes lift it, and a team
 // that rode a great senior class drops when it graduates.
 
-import { rng, normal, hashStr, clamp } from './util.js?v=20261128151657';
-import { records } from './standings.js?v=20261128151657';
-import { cityPoint, miles } from './geo.js?v=20261128151657';
+import { rng, normal, hashStr, clamp } from './util.js?v=20261128155323';
+import { records } from './standings.js?v=20261128155323';
+import { cityPoint, miles } from './geo.js?v=20261128155323';
 
 export const RATING_KEYS = ['off', 'pit', 'def'];
 export const CLASS_PHASE = [0.35, 0.7, 1, 1];
@@ -42,6 +42,9 @@ export const lastYear = u => (u.kind === 'transfer' ? u.until : u.year + CLASS_P
 // An average class is worth about 8 (three stars).
 // How far apart classes are: points of class value per point of recruiting power.
 export const CLASS_SCALE = 1.6, LEGACY_SLOPE = 1 / 1.9;
+// Where in the league (0 = the top program, 1 = the bottom) a transfer with
+// so many stars aims to land.
+export const PORTAL_AIM = { 5: 0.05, 4: 0.2, 3: 0.4, 2: 0.6, 1: 0.75 };
 export const STAR_VALUE = { 5: 16, 4: 12, 3: 8.5, 2: 5, 1: 2.5 };
 export const starsLabel = n => '★'.repeat(n);
 // Stars from where a class ranks: top 8% five stars, next 22% four, next 40% three.
@@ -140,22 +143,29 @@ export function recruitingPlan(ctx) {
       entries.push({ id: `${year}|${s}|${u.id}|${k}|${i}`, from: s, unit: u.id, pos: k, share, stars, until: lastYear(u), reason: changed ? 'coaching change' : !t.coachId ? 'no head coach' : wp < 0.45 ? 'losing season' : deep ? 'crowded depth chart' : 'more playing time', seed: r() });
     }
   }
-  // 3. Where they go: the school with the best pull for that player, by
-  // program, coach, need at his spot and distance; at most 3 per school.
+  // 3. Where they go: the school that fits him best. A player looks for a
+  // program at his level (a five-star aims high, a two-star for a place to
+  // play, and reaching above his level costs less than settling below it),
+  // playing time at his spot, a coach he likes and a school near home, plus
+  // a good dose of personal reasons. At most 2 per school, and the more a
+  // school has already taken, the less room it has.
   const taken = {};
   const avgOf = t => (t.off + t.pit + t.def) / 3;
   const R = Object.fromEntries(names.map(s => [s, rt(teams[s])]));
+  const byP = [...names].sort((a, b) => (progP[b] ?? 50) - (progP[a] ?? 50) || a.localeCompare(b));
+  const q = Object.fromEntries(byP.map((s, i) => [s, byP.length > 1 ? i / (byP.length - 1) : 0.5]));
   for (const e of entries.sort((a, b) => b.share - a.share || a.id.localeCompare(b.id))) {
     const forced = overrides.portal?.[e.id];
     if (forced !== undefined) { e.to = forced || null; e.override = true; if (forced) taken[forced] = (taken[forced] || 0) + 1; continue; }
     const r = rng(hashStr(`dest|${e.id}`));
-    const home = cityPoint(teams[e.from].city);
+    const home = cityPoint(teams[e.from].city), aim = PORTAL_AIM[e.stars] ?? 0.5;
     let best = null, bestV = -Infinity;
     for (const s of names) {
-      if (s === e.from || (taken[s] || 0) >= 3) continue;
+      if (s === e.from || (taken[s] || 0) >= 2) continue;
       const t = teams[s];
       const d = home && cityPoint(t.city) ? miles(home, cityPoint(t.city)) : 800;
-      const v = ((progP[s] ?? 50) - 50) / 10 + ((t.coachId ? coachP[t.coachId] ?? 45 : 35) - 50) / 15 + (avgOf(R[s]) - R[s][e.pos]) / 4 - d / 1200 + normal(r) * 0.9;
+      const gap = q[s] - aim, level = -(gap < 0 ? -gap * 4 : gap * 6);
+      const v = level + (avgOf(R[s]) - R[s][e.pos]) / 3 + ((t.coachId ? coachP[t.coachId] ?? 45 : 35) - 50) / 20 - d / 900 - (taken[s] || 0) * 0.6 - (t.conference === teams[e.from].conference ? 0.5 : 0) + normal(r) * 1.1;
       if (v > bestV) { bestV = v; best = s; }
     }
     e.to = best;
