@@ -772,4 +772,20 @@ runFormat({ regionals: 16, perRegional: 2, wsSize: 8 }, se => {
     for (let i = 0; i + 1 < seeds.length; i++) assert.equal(compareTeams(sh, seeds[i], seeds[i + 1]).better, seeds[i], `${se.year}: seed ${i + 1} beats seed ${i + 2}`);
   }
 }
+// Polls: once a team has played about a fifth of its season, a losing record
+// keeps it out of the poll when there are enough winning teams to fill it;
+// a ranked team that beats a ranked team up to 5 spots above it passes it.
+{
+  const { recordRules, seasonLength } = await import('../js/polls.js');
+  const Lp = newLeague(), sp = currentSeason(Lp);
+  simGames(sp, g => g.type === 'regular');
+  assert.ok(seasonLength(sp) > 30);
+  for (const [w, p] of Object.entries(sp.polls)) {
+    const recs = records(sp, g => g.week <= +w);
+    const { barred } = recordRules(sp, recs);
+    if (Object.keys(recs).length - barred.size < p.ranks.length) continue;
+    for (const x of p.ranks) assert.ok(!barred.has(x.team), `week ${w}: ${x.team} (${x.record}) is ranked with a losing record`);
+  }
+  console.log('polls and losing records ok');
+}
 console.log(`ok in ${Date.now() - t0} ms`);

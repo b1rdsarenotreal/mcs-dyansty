@@ -13,8 +13,11 @@
 // settings, so they carry into later seasons), remove added voters, and
 // edit any published poll.
 
-import { rng, normal, hashStr, clamp } from './util.js?v=20261030234521';
-import { records, rpi, isFinal, winnerOf } from './standings.js?v=20261030234521';
+// Each week also counts on its own: what the week's results did to a
+// résumé, and head to head (a ranked team that beats a ranked team a few
+// spots above it goes above it).
+import { rng, normal, hashStr, clamp } from './util.js?v=20261128132318';
+import { records, rpi, isFinal, winnerOf } from './standings.js?v=20261128132318';
 
 export const DEFAULT_POLL_SIZE = 15;
 export const POLL_SIZES = [10, 15, 20, 25];
@@ -164,7 +167,7 @@ export function powerRatings(season, filter = null) {
 // Résumé: every win counts, more against a strong opponent; every loss costs,
 // less against a strong opponent, but losses weigh as much as wins. Covers
 // the whole season to date.
-const INERTIA = 0.2;
+const INERTIA = 0.3;
 const quality = r => Math.max(0, Math.min(2.5, (r + 1.5) / 2.5));
 export function resumeScores(season, power, filter = null) {
   const out = Object.fromEntries(Object.keys(season.teams).map(t => [t, 0]));
@@ -193,8 +196,11 @@ function pollInputs(season, week) {
   const zR = zmap(Object.fromEntries(teams.map(t => [t, r[t].rpi])));
   const zS = zmap(Object.fromEntries(teams.map(t => [t, r[t].sos || 0])));
   const played = teams.reduce((n, t) => n + recs[t].w + recs[t].l, 0) / (teams.length || 1);
-  // Strength carries most of the weight early, résumé more as games are played.
-  const strengthW = Math.max(0.35, 0.7 - played * 0.015);
+  // Team rating carries most of the weight in the preseason and the first
+  // weeks (85%), fading as the season goes on to 20% at its end; the résumé
+  // takes the rest.
+  const progress = played / seasonLength(season);
+  const strengthW = clamp(0.85 - 0.65 * progress, 0.2, 0.85);
   return { teams, recs, r, power, res, zP, zQ, zR, zS, played, strengthW };
 }
 
@@ -206,11 +212,40 @@ export function teamScores(season, week, { postBonus = null } = {}) {
   return { scores: out, recs, rpi: r };
 }
 
+// Losing records. Voters mark a team down for a record under about .600,
+// hardly at all in the first weeks and fully from 40% of the season on, and once a team has played about a fifth of
+// its season (`recordGate`), one with a losing record goes to the bottom of
+// every ballot: it's ranked only when there aren't enough teams at .500 or
+// better to fill the poll (a sport with few teams).
+const RECORD_PENALTY = 4, RECORD_PAR = 0.6;
+const pctOf = r => { const n = r.w + r.l + (r.t || 0); return n ? (r.w + (r.t || 0) / 2) / n : 0.5; };
+// Regular-season games per team (the schedule's average).
+export function seasonLength(season) {
+  const n = {};
+  for (const g of season.games) if (g.type === 'regular') { n[g.home] = (n[g.home] || 0) + 1; n[g.away] = (n[g.away] || 0) + 1; }
+  const v = Object.values(n);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 25;
+}
+const recordGate = season => Math.max(5, Math.round(0.2 * seasonLength(season)));
+export function recordRules(season, recs) {
+  const gate = recordGate(season), len = seasonLength(season);
+  const penalty = {}, barred = new Set();
+  for (const [t, r] of Object.entries(recs)) {
+    const n = r.w + r.l + (r.t || 0), pct = pctOf(r);
+    // Barely anything after a week or two (a top team swept by another good
+    // team stays ranked); the full mark-down from 40% of the season on.
+    penalty[t] = Math.min(1, n / len / 0.4) ** 2 * RECORD_PENALTY * Math.max(0, RECORD_PAR - pct);
+    if (n >= gate && pct < 0.5) barred.add(t);
+  }
+  return { penalty, barred };
+}
+
 export function generatePoll(season, week, { final = false, postBonus = null } = {}) {
   const size = pollSizeOf(season);
   const wk = final ? 99 : week;
   const inp = pollInputs(season, wk);
   const { teams, recs, zP, zQ, zR, zS, played, strengthW } = inp;
+  const { penalty, barred } = recordRules(season, recs);
   const prev = final ? season.polls?.[Math.max(...Object.keys(season.polls).filter(k => k !== 'final').map(Number))] : previousPoll(season, week);
   const prevRank = {};
   prev?.ranks.forEach((x, i) => { prevRank[x.team] = i + 1; });
@@ -228,6 +263,17 @@ export function generatePoll(season, week, { final = false, postBonus = null } =
     }
   }
   const zWeek = zmap(weekNet);
+  // What this week did to each résumé (a big win moves a team, a bad week
+  // costs it), which every voter weighs, not just the season totals.
+  let zDelta = null;
+  if (!final && week > 0) {
+    const before = resumeScores(season, inp.power, g => g.week <= week - 1);
+    zDelta = zmap(Object.fromEntries(teams.map(t => [t, inp.res[t] - before[t]])));
+  }
+  // Head to head: a ranked team that won this week's meeting (more wins than
+  // losses against that team) with a ranked team at most H2H_GAP (5) spots above
+  // it goes above that team on every ballot.
+  const h2h = headToHead(season, week, prevRank, final);
   const weekW = {}, weekL = {};
   if (!final && week > 0) for (const g of season.games) {
     if (g.week !== week || !isFinal(g)) continue;
@@ -247,17 +293,24 @@ export function generatePoll(season, week, { final = false, postBonus = null } =
       const resume = played ? (1 - rpiMix) * zQ[t] + rpiMix * zR[t] : 0;
       let sc = sw * zP[t] + (1 - sw) * resume;
       sc += v.sos * zS[t] * Math.min(1, played / 20);
-      // Voters remember last week's poll a little (loyal ones more).
+      // Voters remember last week's poll (loyal ones more).
       if (prevRank[t]) sc += INERTIA * v.loyalty * (prevSize + 1 - prevRank[t]) / prevSize;
       sc += v.recency * zWeek[t];
+      // The week's résumé change, capped so one big week can't throw a team
+      // across the poll (Nov. 2026: the owner found the moves too big).
+      if (zDelta) sc += WEEK_WEIGHT * clamp(zDelta[t], -1.5, 1.5);
       sc -= v.losses * badLosses[t];
       if (vconf && season.teams[t].conference === vconf) sc += v.regionBoost;
       sc += postBonus?.[t] || 0;
+      sc -= penalty[t] || 0;
       sc += normal(noise) * v.noise;
       return [t, sc];
     }).sort((a, b) => b[1] - a[1]).map(x => x[0]);
     // No voter moves a ranked team up after a losing week.
-    const ballot = holdLosers(full, prevRank, weekW, weekL).slice(0, size);
+    const ballot = holdLosers(applyHeadToHead(full, h2h), prevRank, weekW, weekL);
+    // Losing records last (they still fill the poll in a small sport).
+    ballot.sort((a, b) => barred.has(a) - barred.has(b));
+    ballot.splice(size);
     ballots[v.id] = ballot;
     ballot.forEach((t, i) => { pts[t] = (pts[t] || 0) + size - i; if (i === 0) fp[t] = (fp[t] || 0) + 1; });
   }
@@ -333,4 +386,32 @@ export function pollRankMap(poll) {
   const m = {};
   poll?.ranks.forEach((x, i) => { m[x.team] = i + 1; });
   return m;
+}
+
+const WEEK_WEIGHT = 0.07, H2H_GAP = 5;
+function headToHead(season, week, prevRank, final) {
+  if (final || week <= 0) return [];
+  const pair = {};
+  for (const g of season.games) {
+    if (g.week !== week || !isFinal(g) || !prevRank[g.home] || !prevRank[g.away]) continue;
+    const w = winnerOf(g);
+    if (!w) continue;
+    const [a, b] = [g.home, g.away].sort(), k = `${a}|${b}`;
+    (pair[k] ||= { a, b, n: 0 }).n += w === a ? 1 : -1;
+  }
+  const out = [];
+  for (const { a, b, n } of Object.values(pair)) {
+    if (!n) continue;
+    const [win, lose] = n > 0 ? [a, b] : [b, a];
+    if (prevRank[win] > prevRank[lose] && prevRank[win] - prevRank[lose] <= H2H_GAP) out.push([win, lose]);
+  }
+  return out;
+}
+function applyHeadToHead(order, pairs) {
+  const list = [...order];
+  for (const [win, lose] of pairs) {
+    const i = list.indexOf(win), j = list.indexOf(lose);
+    if (i > j && j >= 0) { list.splice(i, 1); list.splice(j, 0, win); }
+  }
+  return list;
 }
