@@ -788,4 +788,33 @@ runFormat({ regionals: 16, perRegional: 2, wsSize: 8 }, se => {
   }
   console.log('polls and losing records ok');
 }
+// The NPI (ported from AAU Softball): new dynasties use it; older saves (no
+// settings.index) keep the RPI; the committee can go straight down the index.
+{
+  const { npi, rating, usesNpi, indexName, NPI_DIALS } = await import('../js/standings.js');
+  const { committeeSheet, committeeOrder, compareTeams } = await import('../js/postseason.js');
+  const Ln = newLeague(), sn = currentSeason(Ln);
+  assert.equal(sn.settings.index, 'npi'); assert.equal(indexName(sn), 'NPI');
+  simGames(sn, g => g.type === 'regular');
+  let t0n = Date.now(); const N = npi(sn); const ms = Date.now() - t0n;
+  console.log(`npi: ${ms} ms for a full regular season`);
+  assert.ok(ms < 400, 'the NPI is quick enough to call often');
+  const teams = Object.keys(sn.teams);
+  for (const t of teams) { assert.ok(N[t].npi > 20 && N[t].npi < 90, `${t} NPI ${N[t].npi}`); assert.ok(N[t].adj.w + N[t].adj.l + N[t].adj.t + N[t].dropped === N[t].games); assert.ok(N[t].adj.w >= Math.min(NPI_DIALS.minWins, N[t].adj.w + N[t].dropped)); }
+  const best = teams.reduce((a, b) => (N[a].npi > N[b].npi ? a : b));
+  assert.equal(N[best].rank, 1);
+  assert.deepEqual(rating(sn), N, 'rating() is the NPI when the season uses it');
+  // Straight down the index: committee order is NPI order.
+  sn.settings.committee = 'index';
+  const sh = committeeSheet(sn);
+  assert.deepEqual(sh.tiers, []);
+  const order = committeeOrder(sn, sh).filter(t => N[t].games);
+  assert.deepEqual(order, [...order].sort((a, b) => N[a].rank - N[b].rank), 'straight down the NPI');
+  sn.settings.committee = 'tiers';
+  assert.ok(committeeSheet(sn).tiers.length === 3);
+  // An older save's season (no index) keeps the RPI.
+  delete sn.settings.index;
+  assert.equal(usesNpi(sn), false); assert.equal(indexName(sn), 'RPI');
+  assert.ok('owp' in rating(sn)[best], 'the RPI again');
+}
 console.log(`ok in ${Date.now() - t0} ms`);
