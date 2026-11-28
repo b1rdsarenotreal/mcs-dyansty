@@ -13,9 +13,9 @@
 // the same class every year stands still; better classes lift it, and a team
 // that rode a great senior class drops when it graduates.
 
-import { rng, normal, hashStr, clamp } from './util.js?v=20261128143853';
-import { records } from './standings.js?v=20261128143853';
-import { cityPoint, miles } from './geo.js?v=20261128143853';
+import { rng, normal, hashStr, clamp } from './util.js?v=20261128144618';
+import { records } from './standings.js?v=20261128144618';
+import { cityPoint, miles } from './geo.js?v=20261128144618';
 
 export const RATING_KEYS = ['off', 'pit', 'def'];
 export const CLASS_PHASE = [0.35, 0.7, 1, 1];
@@ -84,7 +84,7 @@ const inHotbed = t => { const st = (t.city || '').split(',').pop().trim(); retur
 // What a school's class would be worth before luck: program prestige most,
 // then the head coach, then last season's results and the region.
 export function recruitingPower({ program = 50, coach = 45, wp = 0.5, vacant = false, hotbed = false }) {
-  return ((program - 50) / 10) * 0.75 + ((coach - 50) / 10) * 0.6 + (wp - 0.5) * 6 + (hotbed ? 0.6 : 0) + (vacant ? -1.5 : 0);
+  return ((program - 50) / 10) * 0.6 + ((coach - 50) / 10) * 0.6 + (wp - 0.5) * 6 + (hotbed ? 0.6 : 0) + (vacant ? -1.5 : 0);
 }
 
 // The whole offseason's recruiting and portal, worked out from the draft as
@@ -104,9 +104,9 @@ export function recruitingPlan(ctx) {
   for (const s of names) {
     const t = teams[s], rec = recs[s], wp = rec && rec.w + rec.l ? rec.w / (rec.w + rec.l) : 0.5;
     const r = rng(hashStr(`class|${year}|${s}`));
-    const luck = normal(r) * 1.3;
+    const luck = normal(r) * 1.6;
     const power = recruitingPower({ program: progP[s] ?? 50, coach: t.coachId ? coachP[t.coachId] ?? 45 : 45, wp, vacant: !t.coachId, hotbed: inHotbed(t) });
-    raw[s] = { V: clamp(9 + (power + luck) * CLASS_SCALE, 0.3, 24), focus: classFocus(rt(t), r), power };
+    raw[s] = { V: clamp(9 + (power + luck) * CLASS_SCALE, 0.3, 20), focus: classFocus(rt(t), r), power };
   }
   const order = [...names].sort((a, b) => raw[b].V - raw[a].V || a.localeCompare(b));
   const classes = {};
@@ -126,7 +126,8 @@ export function recruitingPlan(ctx) {
     const t = teams[s], rec = recs[s], wp = rec && rec.w + rec.l ? rec.w / (rec.w + rec.l) : 0.5;
     const r = rng(hashStr(`portal|${year}|${s}`));
     const changed = (t.coachId || null) !== (coach0[s] ?? t.coachId ?? null);
-    const p = 0.14 + (changed ? 0.32 : 0) + (!t.coachId ? 0.15 : 0) + (wp < 0.45 ? 0.14 : 0);
+    const deep = ovrOf(rt(t)) >= 85; // a loaded roster: someone leaves to play
+    const p = 0.14 + (changed ? 0.32 : 0) + (!t.coachId ? 0.15 : 0) + (wp < 0.45 ? 0.14 : 0) + (deep ? 0.2 : 0);
     const n = (r() < p ? 1 : 0) + (r() < p * 0.45 ? 1 : 0);
     const pool = (t.units || []).filter(u => lastYear(u) >= year && unitShare(u, year - 1) > 0);
     for (let i = 0; i < n && pool.length; i++) {
@@ -136,7 +137,7 @@ export function recruitingPlan(ctx) {
       if ((u.pts[k] || 0) < share + 0.3) continue;
       const gain = share; // a transfer counts fully at the new school
       const stars = gain >= 2.6 ? 5 : gain >= 1.9 ? 4 : gain >= 1.2 ? 3 : 2;
-      entries.push({ id: `${year}|${s}|${u.id}|${k}|${i}`, from: s, unit: u.id, pos: k, share, stars, until: lastYear(u), reason: changed ? 'coaching change' : !t.coachId ? 'no head coach' : wp < 0.45 ? 'losing season' : 'more playing time', seed: r() });
+      entries.push({ id: `${year}|${s}|${u.id}|${k}|${i}`, from: s, unit: u.id, pos: k, share, stars, until: lastYear(u), reason: changed ? 'coaching change' : !t.coachId ? 'no head coach' : wp < 0.45 ? 'losing season' : deep ? 'crowded depth chart' : 'more playing time', seed: r() });
     }
   }
   // 3. Where they go: the school with the best pull for that player, by

@@ -1,18 +1,18 @@
 // League pages: teams, team profiles, conferences, history, settings.
 
-import { ctx, S, app, modal, $, $$, esc, toast, changed, persist, flushSave, cache, team, teamInfo, logoImg, teamOptions, teamHref, confLogo, confHref, confInfo, confColor, imageFileToDataUrl, readableOn, openGame, resultText } from './ui.js?v=20261128143853';
-import { isFinal, winnerOf, records, rpi, rating, indexName, usesNpi, NPI_DIALS, confStandings, regSeasonChamp, regSeasonChamps, isIndependent } from './standings.js?v=20261128143853';
-import { ovr } from './sim.js?v=20261128143853';
-import { latestPoll, pollRankMap, pollSizeOf, POLL_SIZES, DEFAULT_POLL_SIZE } from './polls.js?v=20261128143853';
-import { addTeam, removeTeam, renameTeam, addConference, renameConference, deleteConference, rebuildSchedule, startNextSeason, weekName, newLeague, beginOffseason, draftRemoveTeam, draftRestoreTeam, draftWarnings, coachName, coachSchool, hireCoach, newCoach, availableCoaches, backfillHitsErrors, placeRemaining, clearPoints, pointsLeft, migrateLeague, syncCoachBonus, devTotal, coachResumes, coachPrestige, prestigeLabel, coachBonus, programPrestiges, programLabel, fitLabel, prestigeOf, syncRecruiting, coachShortlist, hireUnnamed } from './league.js?v=20261128143853';
-import { starsLabel, describeUnit, pipeline, POS } from './recruiting.js?v=20261128143853';
-import { hotSeat, HEAT } from './hotseat.js?v=20261128143853';
-import { setRating } from './ratings.js?v=20261128143853';
-import { confFormatName, postseasonFinish, postseasonDetail, postseasonRecord, wsTeams, postWeeks, regWeeksOf, ncaaConfig, ncaaProblems, fieldSize, hasSupers, formatSummary, proposeField, DEFAULT_NCAA, mcwsVenue, allEvents, gameVenue } from './postseason.js?v=20261128143853';
-import { MIDWEEK, MIDWEEK_FREQ, DEFAULT_TOURNEY_WEEKS, DEFAULT_REG_WEEKS } from './schedule.js?v=20261128143853';
-import { exportLeague, clearLeague } from './store.js?v=20261128143853';
-import { clamp, fmtPct } from './util.js?v=20261128143853';
-import { recordBook, teamPollHistory, headToHead } from './records.js?v=20261128143853';
+import { ctx, S, app, modal, $, $$, esc, toast, changed, persist, flushSave, cache, team, teamInfo, logoImg, teamOptions, teamHref, confLogo, confHref, confInfo, confColor, imageFileToDataUrl, readableOn, openGame, resultText } from './ui.js?v=20261128144618';
+import { isFinal, winnerOf, records, rpi, rating, indexName, usesNpi, NPI_DIALS, confStandings, regSeasonChamp, regSeasonChamps, isIndependent } from './standings.js?v=20261128144618';
+import { ovr } from './sim.js?v=20261128144618';
+import { latestPoll, pollRankMap, pollSizeOf, POLL_SIZES, DEFAULT_POLL_SIZE } from './polls.js?v=20261128144618';
+import { addTeam, removeTeam, renameTeam, addConference, renameConference, deleteConference, rebuildSchedule, startNextSeason, weekName, newLeague, beginOffseason, draftRemoveTeam, draftRestoreTeam, draftWarnings, coachName, coachSchool, hireCoach, newCoach, availableCoaches, backfillHitsErrors, placeRemaining, clearPoints, pointsLeft, migrateLeague, syncCoachBonus, devTotal, coachResumes, coachPrestige, prestigeLabel, coachBonus, programPrestiges, programLabel, fitLabel, prestigeOf, syncRecruiting, coachShortlist, hireUnnamed } from './league.js?v=20261128144618';
+import { starsLabel, describeUnit, pipeline, POS } from './recruiting.js?v=20261128144618';
+import { hotSeat, HEAT } from './hotseat.js?v=20261128144618';
+import { setRating } from './ratings.js?v=20261128144618';
+import { confFormatName, postseasonFinish, postseasonDetail, postseasonRecord, wsTeams, postWeeks, regWeeksOf, ncaaConfig, ncaaProblems, fieldSize, hasSupers, formatSummary, proposeField, DEFAULT_NCAA, mcwsVenue, allEvents, gameVenue } from './postseason.js?v=20261128144618';
+import { MIDWEEK, MIDWEEK_FREQ, DEFAULT_TOURNEY_WEEKS, DEFAULT_REG_WEEKS } from './schedule.js?v=20261128144618';
+import { exportLeague, clearLeague } from './store.js?v=20261128144618';
+import { clamp, fmtPct } from './util.js?v=20261128144618';
+import { recordBook, teamPollHistory, headToHead } from './records.js?v=20261128144618';
 
 const ui = { confFilter: '', ncaaDraft: null, teamSort: { k: 'ovr', dir: -1 }, coachSort: { k: 'now', dir: -1 }, teamTab: 'season', h2hSort: { k: 'g', dir: -1 }, h2hFilter: 'all', memberSort: { k: 'titles', dir: -1 } };
 
@@ -301,7 +301,7 @@ export function renderOffseason() {
     const destSel = e => `<select data-portal="${esc(e.id)}" aria-label="Destination"><option value="__auto" ${d.recruit.portal[e.id] === undefined ? 'selected' : ''}>Auto${d.recruit.portal[e.id] === undefined && e.to ? ` (${esc(e.to)})` : ''}</option><option value="" ${d.recruit.portal[e.id] === '' ? 'selected' : ''}>Stays at ${esc(e.from)}</option>${names.filter(x => x !== e.from).map(x => `<option ${d.recruit.portal[e.id] === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
     const entRow = e => `<tr><td class="stars">${starsLabel(e.stars)}</td><td>${POS[e.pos]} <span class="muted small">(${e.pos.toUpperCase()} ${e.share}, through ${e.until})</span></td><td><span class="team">${logoImg(T0[e.from], 18)}${esc(e.from)}</span><div class="small muted">${esc(e.reason)}</div></td><td>${e.to ? `<span class="team">${logoImg(T0[e.to], 18)}<b>${esc(e.to)}</b></span>` : '<span class="muted">Stays</span>'}</td><td>${destSel(e)}</td></tr>`;
     return `<div class="card recruit" style="margin-top:14px"><div class="row" style="margin-bottom:6px"><h2 style="margin:0">Recruiting</h2><span class="muted small">${cls.length} classes · ${ents.filter(e => e.to).length} transfer${ents.filter(e => e.to).length === 1 ? '' : 's'}</span><span class="spacer"></span>${Object.keys(d.recruit.stars).length || Object.keys(d.recruit.portal).length ? '<button class="btn sm ghost" id="o-recreset">Undo overrides</button>' : ''}</div>
-      <p class="small muted" style="margin:0 0 10px">Every school signs a class. Program prestige, the head coach, last season's record and a little luck decide how good it is. A class helps a bit as freshmen and fully by its third year, then graduates after four. Players also leave through the portal, more often after a coaching change or a losing season, and land where the program, coach, playing time and distance suit them. All of this is already in each team's ratings; the points to place are development. Set a class's stars or send a transfer elsewhere to override.</p>
+      <p class="small muted" style="margin:0 0 10px">Every school signs a class. Program prestige, the head coach, last season's record and a little luck decide how good it is. A class helps a bit as freshmen and fully by its third year, then graduates after four. Players also leave through the portal, more often after a coaching change, a losing season or from a loaded roster, and land where the program, coach, playing time and distance suit them. All of this is already in each team's ratings; the points to place are development. Set a class's stars or send a transfer elsewhere to override.</p>
       <div class="recruit-grid"><section><h3>Class rankings</h3><div class="table-wrap"><table class="rec-table"><thead><tr><th class="num">#</th><th>School</th><th>Class</th><th class="num" title="Rating points the class adds over its four years">Value</th><th>Override</th></tr></thead><tbody>${cls.slice(0, 25).map(clsRow).join('')}</tbody></table></div>${cls.length > 25 ? `<details><summary class="small">All ${cls.length} classes</summary><div class="table-wrap"><table class="rec-table"><tbody>${cls.slice(25).map(clsRow).join('')}</tbody></table></div></details>` : ''}</section>
       <section><h3>Transfer portal</h3>${ents.length ? `<div class="table-wrap"><table class="rec-table"><thead><tr><th>Rating</th><th>Player</th><th>Leaving</th><th>Going to</th><th>Override</th></tr></thead><tbody>${ents.map(entRow).join('')}</tbody></table></div>` : '<p class="muted small">Nobody entered the portal.</p>'}</section></div></div>`;
   })() : '';
