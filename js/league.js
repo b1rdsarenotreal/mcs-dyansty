@@ -1,15 +1,15 @@
 // League (dynasty) lifecycle: creating the league, saving results,
 // simulating, adding teams and conferences, and rolling into new seasons.
 
-import { START_YEAR, CONFERENCES, COACHES, seedTeams, makeTeam, fillSite } from './data.js?v=20261128155323';
-import { generateSchedule, blankGame, DAY_ORDER, DEFAULT_REG_WEEKS, confWeeksFor, confRounds, confSeriesCounts } from './schedule.js?v=20261128155323';
-import { simulateGame, estimateHitsErrors } from './sim.js?v=20261128155323';
-import { recruitingPlan, applyPlan, legacyUnits, pipeline } from './recruiting.js?v=20261128155323';
-import { generatePoll, releaseDuePolls } from './polls.js?v=20261128155323';
-import { replayRatings, ensureBase } from './ratings.js?v=20261128155323';
-import { progress, lockField, postWeeks, allEvents, regWeeksOf, DEFAULT_NCAA, pickConfHosts, postseasonFinish, citySiteNames, wsTeams } from './postseason.js?v=20261128155323';
-import { isFinal, records, INDEPENDENT, NPI_DIALS } from './standings.js?v=20261128155323';
-import { rng, normal, clamp, hashStr } from './util.js?v=20261128155323';
+import { START_YEAR, CONFERENCES, COACHES, seedTeams, makeTeam, fillSite } from './data.js?v=20261128163325';
+import { generateSchedule, blankGame, DAY_ORDER, DEFAULT_REG_WEEKS, confWeeksFor, confRounds, confSeriesCounts } from './schedule.js?v=20261128163325';
+import { simulateGame, estimateHitsErrors } from './sim.js?v=20261128163325';
+import { recruitingPlan, applyPlan, legacyUnits, pipeline } from './recruiting.js?v=20261128163325';
+import { generatePoll, releaseDuePolls } from './polls.js?v=20261128163325';
+import { replayRatings, ensureBase } from './ratings.js?v=20261128163325';
+import { progress, lockField, postWeeks, allEvents, regWeeksOf, DEFAULT_NCAA, pickConfHosts, postseasonFinish, citySiteNames, wsTeams } from './postseason.js?v=20261128163325';
+import { isFinal, records, INDEPENDENT, NPI_DIALS } from './standings.js?v=20261128163325';
+import { rng, normal, clamp, hashStr } from './util.js?v=20261128163325';
 
 export const SCHEMA_VERSION = 4;
 
@@ -475,15 +475,17 @@ export function coachShortlist(league, school) {
   const myP = prog[school] ?? 50;
   const busy = new Set(Object.values(T).map(t => t.coachId).filter(Boolean));
   const out = [];
-  // Available coaches, best first.
-  const free = Object.values(league.coaches || {}).filter(c => !busy.has(c.id) && res[c.id]?.seasons).map(c => ({ c, p: prestigeOf(league, res, c.id) })).sort((a, b) => b.p - a.p);
-  for (const { c, p } of free.slice(0, 2)) out.push({ kind: 'available', id: c.id, label: c.name, note: `Available · ${res[c.id].w}-${res[c.id].l} career`, prestige: p });
-  // Head coaches for whom this job is a clear step up (a better job by
-  // program, conference and roster), who coached their team last season.
+  // Sitting head coaches for whom this job is a clear step up (a better job
+  // by program, conference and roster), who coached their team last season.
+  // They come first: a search committee calls winning head coaches.
   const appeal = jobAppeal(T, prog), mine = appeal[school] ?? 50;
   const climbers = Object.values(T).filter(t => t.school !== school && t.coachId && !(t.dev?.coach0 && t.dev.coach0 !== t.coachId) && res[t.coachId]?.seasons >= 2 && (appeal[t.school] ?? 50) <= mine - STEP_UP)
-    .map(t => ({ t, p: prestigeOf(league, res, t.coachId) })).filter(x => x.p >= 52).sort((a, b) => b.p - a.p);
+    .map(t => ({ t, p: prestigeOf(league, res, t.coachId) })).filter(x => x.p >= 50).sort((a, b) => b.p - a.p);
   for (const { t, p } of climbers.slice(0, 3)) out.push({ kind: 'head', id: t.coachId, label: coachName(league, t.coachId), note: `Head coach at ${t.school} · ${res[t.coachId].w}-${res[t.coachId].l} · step up: job ${appeal[t.school]} → ${mine}`, prestige: p, at: t.school });
+  // Available coaches (fired or between jobs), only the credible ones, and
+  // fewer when there are head coaches to call.
+  const free = Object.values(league.coaches || {}).filter(c => !busy.has(c.id) && res[c.id]?.seasons).map(c => ({ c, p: prestigeOf(league, res, c.id) })).filter(x => x.p >= 45).sort((a, b) => b.p - a.p);
+  for (const { c, p } of free.slice(0, out.length >= 2 ? 1 : 2)) out.push({ kind: 'available', id: c.id, label: c.name, note: `Available · ${res[c.id].w}-${res[c.id].l} career`, prestige: p });
   // Unnamed: assistants from the best programs, and a small-school winner.
   const powers = Object.keys(T).filter(s => s !== school).sort((a, b) => (prog[b] ?? 50) - (prog[a] ?? 50)).slice(0, 8);
   const pick = () => powers.splice(Math.floor(r() * powers.length), 1)[0];
@@ -495,7 +497,8 @@ export function coachShortlist(league, school) {
   }
   const small = ['a Division II', 'a junior college', 'an NAIA'][Math.floor(r() * 3)];
   out.push({ kind: 'unnamed', key: `small|${year}`, label: `Coach of the year at ${small} program`, note: 'A proven winner at a lower level. Higher risk.', prestige: clamp(Math.round(48 + normal(r) * 5), 38, 62), role: 'small-school head coach' });
-  return out.slice(0, 6);
+  // Best candidates first.
+  return out.slice(0, 6).sort((a, b) => b.prestige - a.prestige);
 }
 // Hire an unnamed shortlist candidate: he becomes a coach in the dynasty with
 // his pedigree as a starting prestige.
