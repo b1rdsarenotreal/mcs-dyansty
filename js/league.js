@@ -1,15 +1,15 @@
 // League (dynasty) lifecycle: creating the league, saving results,
 // simulating, adding teams and conferences, and rolling into new seasons.
 
-import { START_YEAR, CONFERENCES, COACHES, seedTeams, makeTeam, fillSite } from './data.js?v=20261221133058';
-import { generateSchedule, blankGame, DAY_ORDER, DEFAULT_REG_WEEKS, confWeeksFor, confRounds, confSeriesCounts } from './schedule.js?v=20261221133058';
-import { simulateGame, estimateHitsErrors } from './sim.js?v=20261221133058';
-import { recruitingPlan, applyPlan, legacyUnits, pipeline } from './recruiting.js?v=20261221133058';
-import { generatePoll, releaseDuePolls } from './polls.js?v=20261221133058';
-import { replayRatings, ensureBase } from './ratings.js?v=20261221133058';
-import { progress, lockField, postWeeks, allEvents, regWeeksOf, DEFAULT_NCAA, pickConfHosts, postseasonFinish, citySiteNames, wsTeams } from './postseason.js?v=20261221133058';
-import { isFinal, records, INDEPENDENT, NPI_DIALS } from './standings.js?v=20261221133058';
-import { rng, normal, clamp, hashStr } from './util.js?v=20261221133058';
+import { START_YEAR, CONFERENCES, COACHES, seedTeams, makeTeam, fillSite } from './data.js?v=20261221133949';
+import { generateSchedule, blankGame, DAY_ORDER, DEFAULT_REG_WEEKS, confWeeksFor, confRounds, confSeriesCounts } from './schedule.js?v=20261221133949';
+import { simulateGame, estimateHitsErrors } from './sim.js?v=20261221133949';
+import { recruitingPlan, applyPlan, legacyUnits, pipeline } from './recruiting.js?v=20261221133949';
+import { generatePoll, releaseDuePolls } from './polls.js?v=20261221133949';
+import { replayRatings, ensureBase } from './ratings.js?v=20261221133949';
+import { progress, lockField, postWeeks, allEvents, regWeeksOf, DEFAULT_NCAA, pickConfHosts, postseasonFinish, citySiteNames, wsTeams } from './postseason.js?v=20261221133949';
+import { isFinal, records, INDEPENDENT, NPI_DIALS } from './standings.js?v=20261221133949';
+import { rng, normal, clamp, hashStr } from './util.js?v=20261221133949';
 
 export const SCHEMA_VERSION = 4;
 

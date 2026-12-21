@@ -119,7 +119,7 @@ try:
         out_team = boxes.nth(checked[-1]).get_attribute("data-al"); in_team = boxes.nth(unchecked[0]).get_attribute("data-al")
         boxes.nth(checked[-1]).uncheck(); pg.wait_for_timeout(200)
         assert pg.locator("#f-confirm").is_disabled(), "confirm needs every spot filled"
-        pg.locator(f"input[data-al='{in_team}']").check(); pg.wait_for_timeout(200)
+        pg.locator(f'input[data-al="{in_team}"]').check(); pg.wait_for_timeout(200)
         pg.click("#f-confirm"); pg.wait_for_timeout(300)
         seeds = pg.evaluate("[...document.querySelectorAll('.seed-row .team-link')].map(a => a.title)")
         assert len(seeds) == 16 and in_team in seeds and out_team not in seeds, f"field follows the picks {in_team} {out_team} {seeds}"
