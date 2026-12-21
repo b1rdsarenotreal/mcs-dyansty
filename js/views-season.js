@@ -1,14 +1,14 @@
 // Season pages: home, schedule, standings, rankings and postseason.
 
-import { ctx, S, app, modal, $, $$, esc, toast, changed, persist, cache, team, teamOptions, teamNames, confLogo, confHref, confColor, confInfo, gameCard, compactCard, placeholderCard, bindGameCards, openGame, resultText, DAY_NAMES, readableOn, teamInfo, logoImg, teamHref } from './ui.js?v=20261221151316';
-import { isFinal, winnerOf, records, rpi, rating, indexName, usesNpi, NPI_DIALS, confStandings, conferences, regSeasonChamp, regSeasonChamps, TIEBREAKERS, quadrants, quadCuts, isIndependent, INDEPENDENT } from './standings.js?v=20261221151316';
-import { latestPoll, generatePoll, pollRankMap, pollSizeOf, VOTER_PANEL, voterStyle, votersOf, addRandomVoter, removeVoter } from './polls.js?v=20261221151316';
-import { ovr } from './sim.js?v=20261221151316';
-import { simGames, addGame, weekName } from './league.js?v=20261221151316';
-import { CONF_FORMATS, confFormatName, confKind } from './postseason.js?v=20261221151316';
-import { COMMITTEE_TIERS, COMMITTEE_SHORT, committeeSheet, compareTeams, mcwsVenue, postWeeks, regWeeksOf, ncaaConfig, hasSupers, fieldSize, wsTeams, formatSummary, shownSeed, postseasonBonus, defaultConfTourneySize, confTourneySeeds, reseedConfTourney, proposeField, lockField, pods, nodeTeams, nodeNeeded, runnerUp, committeeOrder, autoBids, refLabel, setConfFormat, ensureLayout, confHost, setConfHost, mcwsHistory, selectionBoard, setAtLarge, confirmField, unconfirmField, bracketology, BRACKETOLOGY_FROM_WEEK } from './postseason.js?v=20261221151316';
-import { fmtPct, hashStr } from './util.js?v=20261221151316';
-import { DAY_ORDER, CONF_WEEKENDS, applyConfWeekend } from './schedule.js?v=20261221151316';
+import { ctx, S, app, modal, $, $$, esc, toast, changed, persist, cache, team, teamOptions, teamNames, confLogo, confHref, confColor, confInfo, gameCard, compactCard, placeholderCard, bindGameCards, openGame, resultText, DAY_NAMES, readableOn, teamInfo, logoImg, teamHref } from './ui.js?v=20261221153344';
+import { isFinal, winnerOf, records, rpi, rating, indexName, usesNpi, NPI_DIALS, confStandings, conferences, regSeasonChamp, regSeasonChamps, TIEBREAKERS, quadrants, quadCuts, isIndependent, INDEPENDENT } from './standings.js?v=20261221153344';
+import { latestPoll, generatePoll, pollRankMap, pollSizeOf, VOTER_PANEL, voterStyle, votersOf, addRandomVoter, removeVoter } from './polls.js?v=20261221153344';
+import { ovr } from './sim.js?v=20261221153344';
+import { simGames, addGame, weekName } from './league.js?v=20261221153344';
+import { CONF_FORMATS, confFormatName, confKind } from './postseason.js?v=20261221153344';
+import { COMMITTEE_TIERS, COMMITTEE_SHORT, committeeSheet, compareTeams, mcwsVenue, postWeeks, regWeeksOf, ncaaConfig, hasSupers, fieldSize, wsTeams, formatSummary, shownSeed, postseasonBonus, defaultConfTourneySize, confTourneySeeds, reseedConfTourney, proposeField, lockField, pods, nodeTeams, nodeNeeded, runnerUp, committeeOrder, autoBids, refLabel, setConfFormat, ensureLayout, confHost, setConfHost, mcwsHistory, selectionBoard, setAtLarge, confirmField, unconfirmField, bracketology, BRACKETOLOGY_FROM_WEEK } from './postseason.js?v=20261221153344';
+import { fmtPct, hashStr } from './util.js?v=20261221153344';
+import { DAY_ORDER, CONF_WEEKENDS, applyConfWeekend } from './schedule.js?v=20261221153344';
 
 // " at Easton Stadium, Los Angeles, Calif." for a host school with a home field.
 const atField = (s, school) => { const t = s.teams[school]; const f = [t?.stadium, t?.city].filter(Boolean).join(', '); return f ? ` at ${esc(f)}` : ''; };
@@ -403,9 +403,34 @@ function renderPollTab(root) {
     const d = p - (i + 1);
     return d > 0 ? `<span class="move up">▲${d}</span>` : d < 0 ? `<span class="move down">▼${-d}</span>` : '<span class="muted">—</span>';
   };
+  // The poll as a board (when not editing): a row per team, then movers,
+  // teams that dropped out and others receiving votes beside it.
+  const ballots = Object.values(poll.ballots || {});
+  const range = t => { const at = ballots.map(b => b.indexOf(t)).filter(k => k >= 0).map(k => k + 1); return at.length ? (Math.min(...at) === Math.max(...at) ? `${Math.min(...at)}` : `${Math.min(...at)}–${Math.max(...at)}`) : ''; };
+  const maxPts = Math.max(1, ...rows.map(x => x.pts || 0));
+  const wkCell = t => { if (key === 0) return ''; const wr = weekRec(t); if (!wr) return '<span class="muted">—</span>'; const [w, l] = wr.split('-').map(Number); return `<span class="wk-rec wk-hover ${w > l ? 'up' : w < l ? 'down' : ''}" data-wk="${esc(t)}" tabindex="0" aria-label="${esc(`${t} went ${wr}. Show the games`)}">${wr}</span>`; };
+  const moved = prevKey === undefined ? [] : rows.map((x, i) => ({ t: x.team, r: i + 1, d: prev[x.team] ? prev[x.team] - (i + 1) : null })).filter(x => x.d);
+  const ups = moved.filter(x => x.d > 0).sort((a, b) => b.d - a.d || a.r - b.r).slice(0, 4), downs = moved.filter(x => x.d < 0).sort((a, b) => a.d - b.d || a.r - b.r).slice(0, 4);
+  const sideTeam = (t, r, extra) => `<div class="pb-li">${team(t, { rank: false, size: 22 })}${extra}</div>`;
+  const pollTitle = key === 'final' ? 'Final poll' : key === 0 ? 'Preseason poll' : key === postWeeks(s).conf ? 'Poll after conference tournaments' : `Week ${key} poll`;
+  const boardHtml = () => `<div class="pb-layout"><section class="pb-main">
+      <div class="row pb-top"><h2 style="margin:0">${pollTitle}</h2>${poll.edited ? '<span class="badge manual">Commissioner edited</span>' : ''}<span class="spacer"></span><button class="btn" id="p-edit">Edit poll</button><button class="btn" id="p-regen">Regenerate</button></div>
+      <div class="pb-head"><span>Rank</span><span>Team</span><span>Record</span><span>${key === 0 ? '' : key === 'final' ? 'NCAA' : 'This week'}</span><span>Points</span><span class="num">Move</span></div>
+      ${rows.map((x, i) => `<div class="pb-row"><span class="pb-rank" style="${rankBlock(x.team)}">${i + 1}</span>
+        <span class="pb-team"><span class="pt-logo">${logoImg(teamInfo(x.team), 30)}</span><span class="pb-who"><span><a class="team-link" href="${teamHref(x.team)}">${esc(x.team)}</a>${x.fp ? ` <span class="muted small">(${x.fp})</span>` : ''}</span><span class="small muted">${esc(confInfo(teamInfo(x.team)?.conference).abbr || teamInfo(x.team)?.conference || '')}${range(x.team) ? ` · on ballots ${range(x.team)}` : ''}${prevKey !== undefined ? ` · prev ${prev[x.team] ?? 'NR'}` : ''}</span></span></span>
+        <span class="pb-rec">${esc(x.record || '')}</span><span class="pb-wk">${wkCell(x.team)}</span>
+        <span class="pb-pts"><span class="small muted">${x.pts ?? ''} pts</span><span class="pb-bar"><i style="width:${((x.pts || 0) / maxPts * 100).toFixed(1)}%"></i></span></span>
+        <span class="pb-mv">${mv(x.team, i)}</span></div>`).join('')}
+      <p class="small muted">${poll.ballots ? `${poll.voters} voters` : `${poll.voters || 40} simulated voters`}. First-place votes in parentheses. ${poll.ranks.length !== pollSizeOf(s) ? `This poll ranks ${poll.ranks.length} teams; polls released from now on rank ${pollSizeOf(s)}. ` : ''}Polls come out when a week's games are all final.</p>
+    </section>
+    <aside class="pb-side">
+      ${prevKey !== undefined ? `<div class="card"><h3>Biggest movers</h3>${ups.length || downs.length ? [...ups, ...downs].map(m => sideTeam(m.t, m.r, `<span class="move ${m.d > 0 ? 'up' : 'down'}">${m.d > 0 ? '▲' : '▼'}${Math.abs(m.d)}</span>`)).join('') : '<p class="small muted" style="margin:0">Nobody moved.</p>'}</div>` : ''}
+      ${prevKey !== undefined ? `<div class="card dropped"><h3>Dropped out</h3>${dropped.length ? dropped.map(d => sideTeam(d.team, 0, `<span class="small muted">was #${d.was}${d.week ? `, ${d.week}` : ''}</span>`)).join('') : '<p class="small muted" style="margin:0">No teams dropped out.</p>'}</div>` : ''}
+      ${poll.others?.length ? `<div class="card"><h3>Others receiving votes</h3>${poll.others.map(o => sideTeam(o.team, 0, `<b>${o.pts}</b>`)).join('')}</div>` : ''}
+    </aside></div>`;
   root.innerHTML = `
     <div class="chips">${weeks.map(w => `<button class="chip ${String(w) === String(key) ? 'active' : ''}" data-pw="${w}">${label(w)}</button>`).join('')}</div>
-    <div class="card">
+    ${editing ? `<div class="card">
       <div class="row" style="margin-bottom:10px"><h2 style="margin:0">${key === 'final' ? 'Final poll' : key === 0 ? 'Preseason poll' : key === postWeeks(s).conf ? 'Poll after conference tournaments' : `Week ${key} poll`}</h2>
         ${poll.edited ? '<span class="badge manual">Commissioner edited</span>' : ''}<span class="spacer"></span>
         ${editing ? '<button class="btn" id="p-cancel">Cancel</button><button class="btn primary" id="p-save">Save poll</button>' : '<button class="btn" id="p-edit">Edit poll</button><button class="btn" id="p-regen">Regenerate</button>'}</div>
@@ -418,7 +443,7 @@ function renderPollTab(root) {
       : `${dropped.length ? `<div class="dropped"><b>Dropped out:</b> ${dropped.map(d => `<span class="drop-item">${team(d.team, { rank: false, size: 16 })} <span class="muted small">was #${d.was}${d.week ? `, ${d.week} ${key === 'final' ? 'in the NCAA tournament' : 'this week'}` : ''}</span></span>`).join('')}</div>` : prevKey !== undefined ? '<p class="small muted" style="margin-top:10px">No teams dropped out this week.</p>' : ''}
         ${poll.others?.length ? `<p class="small muted" style="margin-top:10px"><b>Others receiving votes:</b> ${poll.others.map(o => `${esc(o.team)} ${o.pts}`).join(', ')}</p>` : ''}`}
       <p class="small muted">${poll.ballots ? `${poll.voters} voters` : `${poll.voters || 40} simulated voters`}. First-place votes in parentheses. ${poll.ranks.length !== pollSizeOf(s) ? `This poll ranks ${poll.ranks.length} teams; polls released from now on rank ${pollSizeOf(s)}. ` : ''}Polls come out when a week's games are all final.</p>
-    </div>
+    </div>` : boardHtml()}
     ${voterPanel(s, poll)}`;
   bindWeekPopups(root, s, weekGames, key);
   $$('[data-voter]', root).forEach(b => (b.onclick = e => { if (e.target.closest('[data-unvoter]')) return; ui.voter = ui.voter === b.dataset.voter ? null : b.dataset.voter; renderRankings(); }));

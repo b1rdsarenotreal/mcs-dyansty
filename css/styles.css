@@ -1029,3 +1029,31 @@ input[type=text], input[type=number], input[type=password], select { border-radi
 .st-leaders a:hover { background: var(--chip); }
 .st-leaders a.on { box-shadow: inset 0 0 0 2px var(--optic); }
 .st-band > a:first-child { display: flex; padding: 5px; border-radius: 12px; background: #fff; flex: none; }
+
+/* Rankings: the poll as a board */
+.pb-layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 18px; align-items: start; }
+@media (max-width: 1100px) { .pb-layout { grid-template-columns: minmax(0, 1fr); } }
+.pb-top { margin-bottom: 12px; }
+.pb-head, .pb-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) 70px 70px minmax(110px, 190px) 56px; gap: 14px; align-items: center; }
+.pb-head { padding: 0 14px 6px 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.pb-row { background: var(--panel-2); border-radius: 16px; padding: 8px 14px 8px 8px; margin-bottom: 8px; }
+.pb-rank { display: grid; place-items: center; height: 46px; border-radius: 12px; font: 700 22px var(--display); letter-spacing: -.03em; }
+.pb-team { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.pb-who { display: flex; flex-direction: column; min-width: 0; }
+.pb-who > span:first-child { font-weight: 700; font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pb-who .team-link { color: var(--ink); }
+.pb-pts { display: flex; flex-direction: column; gap: 4px; }
+.pb-bar { height: 7px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.pb-bar i { display: block; height: 100%; background: var(--optic); }
+.pb-mv { text-align: right; }
+.pb-side { display: flex; flex-direction: column; gap: 18px; }
+.pb-side .card + .card { margin-top: 0; }
+.pb-side h3 { margin: 0 0 8px; font-size: 17px; }
+.pb-li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.pb-li:first-of-type { border-top: 0; }
+@media (max-width: 700px) {
+  .pb-head, .pb-row { grid-template-columns: 42px minmax(0, 1fr) 52px 44px; gap: 10px; }
+  .pb-head > :nth-child(4), .pb-head > :nth-child(5), .pb-row > .pb-wk, .pb-row > .pb-pts { display: none; }
+  .pb-rank { height: 38px; font-size: 18px; }
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pb-rank { box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); } }

@@ -95,6 +95,8 @@ try:
         assert "Priya Raman's ballot" in pg.content()
         pg.screenshot(path=f"{OUT}/05-poll.png", full_page=True)
         assert pg.locator(".dropped").count() + pg.get_by_text("No teams dropped out").count() >= 1, "dropped-out list shown"
+        assert pg.locator(".pb-row").count() >= 15 and pg.locator(".pb-row .pb-bar").count() >= 15, "the poll as a board with points bars"
+        pg.click("#p-edit"); pg.wait_for_selector(".poll-table"); pg.click("#p-cancel"); pg.wait_for_selector(".pb-row")
         pg.click("[data-tab=rpi]"); pg.wait_for_timeout(200)
         pg.screenshot(path=f"{OUT}/06-rpi.png")
         pg.click("[data-tab=sos]"); pg.wait_for_timeout(200)
