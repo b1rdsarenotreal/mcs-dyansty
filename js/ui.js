@@ -1,16 +1,16 @@
 // Shared UI state and pieces used by every page: the league, saving,
 // team labels and logos, game cards, and the game editor.
 
-import { saveLeague } from './store.js?v=20261128163325';
-import { logoFor } from './logos.js?v=20261128163325';
-import { LOGO_ALIASES } from './data.js?v=20261128163325';
-import { ovr, winProbability } from './sim.js?v=20261128163325';
-import { records, isFinal, winnerOf, sameConf } from './standings.js?v=20261128163325';
-import { latestPoll, pollRankMap } from './polls.js?v=20261128163325';
-import { afterChange, applyResult, clearResult, simResult, deleteGame, weekName, estimateHE } from './league.js?v=20261128163325';
-import { regWeeksOf, shownSeed, mcwsVenue, gameVenue } from './postseason.js?v=20261128163325';
-import { DAY_ORDER } from './schedule.js?v=20261128163325';
-import { esc } from './util.js?v=20261128163325';
+import { saveLeague } from './store.js?v=20261221132516';
+import { logoFor } from './logos.js?v=20261221132516';
+import { LOGO_ALIASES } from './data.js?v=20261221132516';
+import { ovr, winProbability } from './sim.js?v=20261221132516';
+import { records, isFinal, winnerOf, sameConf } from './standings.js?v=20261221132516';
+import { latestPoll, pollRankMap } from './polls.js?v=20261221132516';
+import { afterChange, applyResult, clearResult, simResult, deleteGame, weekName, estimateHE } from './league.js?v=20261221132516';
+import { regWeeksOf, shownSeed, mcwsVenue, gameVenue } from './postseason.js?v=20261221132516';
+import { DAY_ORDER } from './schedule.js?v=20261221132516';
+import { esc } from './util.js?v=20261221132516';
 
 export { esc };
 export const ctx = { league: null, render: () => {} };
@@ -111,6 +111,25 @@ export function teamOptions(selected, { blank = true, list = teamNames(), blankL
 
 // ---------- conferences ----------
 
+// A home-plate badge (national and conference titles): a header band, a big
+// word in the middle and the year on a chip. Colors are CSS colors or vars.
+export function plateBadge({ head, mid, year, headBg = 'var(--ws-head)', chipBg = 'var(--ws-chip)', chipInk, size = 84, title = '' }) {
+  const m = String(mid || '').toUpperCase(), fs = m.length <= 3 ? 40 : m.length <= 4 ? 35 : m.length <= 6 ? 29 : m.length <= 8 ? 24 : 19;
+  const ink = chipInk || (chipBg.startsWith('#') ? readableOn(chipBg) : 'var(--hi-ink)');
+  const headInk = headBg.startsWith('#') ? readableOn(headBg) : '#ffffff';
+  return `<svg class="plate" width="${size}" height="${Math.round(size * 200 / 170)}" viewBox="0 0 170 200" role="img" aria-label="${esc(title || `${head} ${m} ${year}`)}"><title>${esc(title || `${head} · ${m} · ${year}`)}</title>`
+    + `<path d="M16 14h138v104l-69 70-69-70Z" fill="#fff" stroke="#0b0d10" stroke-width="8" stroke-linejoin="round"/>`
+    + `<rect x="16" y="14" width="138" height="34" fill="${esc(headBg)}"/>`
+    + `<text class="ph" x="85" y="38" text-anchor="middle" font-size="${head.length > 11 ? 12.5 : 15}" font-weight="700" fill="${esc(headInk)}" letter-spacing="1.5">${esc(head.toUpperCase())}</text>`
+    + `<text x="85" y="${74 + fs * 0.42}" text-anchor="middle" font-size="${fs}" fill="#0b0d10">${esc(m)}</text>`
+    + `<rect x="34" y="104" width="102" height="36" rx="18" fill="${esc(chipBg)}"/><text x="85" y="131" text-anchor="middle" font-size="25" fill="${esc(ink)}">${esc(year)}</text></svg>`;
+}
+// The short word for the national championship on a badge: an acronym for a
+// long name ("Men's College World Series" → MCWS), else its first word.
+export function wsShort(name) {
+  const w = String(name || '').split(/\s+/).filter(Boolean);
+  return w.length >= 3 ? w.map(x => x[0]).join('').toUpperCase() : (w[0] || 'Title').toUpperCase();
+}
 export function confInfo(c) { return ctx.league.conferences[c] || { abbr: initials(c), color: '#555555' }; }
 export function confColor(c) { return confInfo(c).color || '#555555'; }
 export function confLogo(c, size = 24) {

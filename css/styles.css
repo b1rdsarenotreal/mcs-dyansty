@@ -1,17 +1,23 @@
+/* Palette (MCS only; SACAA keeps its own). NCAA blue (PMS 2925), black and white:
+   a black top bar, NCAA blue for highlights (the active page, the week picker, stat
+   tiles) with dark text on it, and a deeper blue for links and buttons. */
 :root {
-  /* Night game at the ballpark: scoreboard navy, softball optic yellow, stitch red. */
-  --bg: #edf0f4; --panel: #ffffff; --panel-2: #f5f7fa; --ink: #0f1b2d; --muted: #5b6779;
-  --line: #d9dfe7; --accent: #1d4f91; --accent-ink: #ffffff; --gold: #a8740c; --good: #17784a; --bad: #c8102e;
-  --chip: #e4e9f0; --shadow: 0 1px 0 rgba(15,27,45,.04), 0 2px 10px rgba(15,27,45,.05);
-  --board: #0f1b2d; --board-2: #18294a; --board-ink: #e9eef6; --optic: #e3f04a; --stitch: #c8102e;
-  --primary: var(--board); --primary-ink: #ffffff;
-  --display: 'Big Shoulders Display', 'Arial Narrow', sans-serif; --body: 'Public Sans', system-ui, sans-serif; --mono: 'Public Sans', system-ui, sans-serif;
+  --bg: #ffffff; --panel: #ffffff; --panel-2: #f4f6fb; --ink: #0b1020; --muted: #586377;
+  --line: #e6eaf2; --accent: #0067a6; --accent-ink: #ffffff; --gold: #a8740c; --good: #0f8a4c; --bad: #d11a3c;
+  --chip: #f1f4fa; --shadow: none;
+  --board: #0b0d10; --board-2: #1c2026; --board-ink: #eef1f5; --optic: #009cde; --stitch: #c8102e;
+  --bar: #0b0d10; --bar-ink: #c3c9d2; --bar-line: #009cde; --nav-on: #009cde; --nav-on-ink: #000000;
+  --hi: #009cde; --hi-ink: #001726; --hi-muted: #003a5c; --tile-2: #0b0d10; --tile-2-ink: #ffffff;
+  --ws-head: #0b0d10; --ws-chip: #009cde;
+  --primary: #0067a6; --primary-ink: #ffffff;
+  --display: 'Space Grotesk', system-ui, sans-serif; --body: 'Inter', system-ui, sans-serif; --mono: 'Inter', system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0c1422; --panel: #132036; --panel-2: #182841; --ink: #e8edf5; --muted: #93a2b8;
-    --line: #253756; --accent: #8fb7f2; --chip: #1d2e4b; --shadow: 0 1px 2px rgba(0,0,0,.35);
-    --board: #08101c; --board-2: #14233c; --primary: var(--optic); --primary-ink: #0f1b2d; --good: #5fcf94; --bad: #ff6b7d;
+    --bg: #0a0d12; --panel: #10141b; --panel-2: #141a23; --ink: #eef2f7; --muted: #95a1b3;
+    --line: #232b38; --accent: #5cc4f2; --chip: #1a212c; --good: #4ade80; --bad: #ff6b81;
+    --board: #05070a; --board-2: #1a1f27; --bar: #05070a; --tile-2: #1e2530;
+    --ws-head: #000000; --primary: #009cde; --primary-ink: #001726;
   }
 }
 * { box-sizing: border-box; }
@@ -914,3 +920,70 @@ button.bx-sg:hover { border-color: var(--muted); }
 .off-table td:has(> .coach-cell), .off-table td:first-child { white-space: normal; }
 .off-table .coach-cell { flex-wrap: wrap; row-gap: 3px; max-width: 290px; }
 .off-table .coach-cell .prestige, .off-table .coach-cell .badge.fit { margin-left: 0; order: 3; }
+
+/* ---------- Stadium Lights (2026 refresh) ----------
+   Space Grotesk for titles and numbers, Inter for everything else; tinted panels with
+   large corners instead of bordered cards; pill menus and controls. Colors come from
+   the palette at the top. */
+html, body { font-size: 14.5px; }
+.topbar { background: var(--bar); color: #fff; padding: 0 28px; min-height: 64px; box-shadow: inset 0 -3px 0 var(--bar-line); }
+.brand { font: 700 21px/1 var(--display); letter-spacing: -.02em; padding-bottom: 0; }
+.brand-mark { width: 30px; height: 30px; }
+.season-picker { padding-bottom: 0; }
+.season-picker select { font: 600 14px var(--body); background: var(--board-2); border: 1px solid rgba(255,255,255,.16); color: #fff; border-radius: 999px; padding: 6px 14px; }
+.nav { align-self: center; gap: 2px; }
+.nav a { font: 600 13.5px/1 var(--body); letter-spacing: 0; color: var(--bar-ink); padding: 9px 11px; border-radius: 999px; }
+.nav a:hover { background: rgba(255,255,255,.1); color: #fff; }
+.nav a.active { background: var(--nav-on); color: var(--nav-on-ink); }
+.nav a.active::after { display: none; }
+@media (min-width: 1100px) { .topbar, .nav { flex-wrap: nowrap; } }
+.app { padding: 30px 32px 80px; }
+h1, h2, h3 { font-family: var(--display); letter-spacing: -.03em; font-weight: 700; }
+h1 { font-size: 40px; } h2 { font-size: 18px; letter-spacing: -.02em; } h3 { font-size: 15px; letter-spacing: -.01em; }
+.card { background: var(--panel-2); border: 0; border-radius: 22px; padding: 22px 24px; box-shadow: none; }
+.card .card { background: var(--panel); }
+.kpis { background: transparent; gap: 12px; overflow: visible; border-radius: 0; }
+.kpi { background: var(--hi); color: var(--hi-ink); border-radius: 20px; box-shadow: none; padding: 18px 20px; }
+.kpi .v { font: 700 28px/1.15 var(--display); letter-spacing: -.03em; color: var(--hi-ink); }
+.kpi .v a, .kpi .v .team-link { color: var(--hi-ink); }
+.kpi .l { color: var(--hi-muted); }
+.kpi .v .muted { color: var(--hi-muted); }
+.kpi:nth-child(2) { background: var(--tile-2); color: var(--tile-2-ink); }
+.kpi:nth-child(2) .v, .kpi:nth-child(2) .v a, .kpi:nth-child(2) .v .team-link { color: var(--tile-2-ink); }
+.kpi:nth-child(2) .l, .kpi:nth-child(2) .v .muted { color: #9aa6b8; }
+.btn { border-radius: 999px; font-weight: 600; border-color: color-mix(in srgb, var(--muted) 30%, var(--line)); }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); box-shadow: none; }
+.btn.primary:hover { filter: brightness(1.1); }
+.chips { background: var(--panel-2); border-radius: 999px; }
+.chip { font: 600 13px var(--body); border-radius: 999px; padding: 6px 13px; }
+.chip.active { background: var(--hi); color: var(--hi-ink); box-shadow: none; }
+.chip.active.done::after { color: var(--hi-muted); }
+.steps { background: var(--panel-2); border-radius: 999px; padding: 4px; width: fit-content; gap: 2px; }
+.steps a { font: 600 13px var(--body); letter-spacing: 0; border: 0; border-radius: 999px !important; background: transparent; color: var(--muted); padding: 7px 14px; }
+.steps a.active { background: var(--board); color: #fff; }
+th { font: 600 12px var(--body); color: var(--muted); }
+input[type=text], input[type=number], input[type=password], select { border-radius: 10px; }
+.game.gc { border: 0; background: var(--panel-2); border-radius: 20px; }
+.game.gc.conf-game { border: 0; }
+.gc-abbr, .gc-score, .gc-at, .game .total, .team-hero-name, .rbar .rv, .poll-row .r, .ms-abbr, .ms-r, .pts-cell b, .venue-name, .coach-initials { font-family: var(--display); letter-spacing: -.02em; }
+.tbadge, .conf-badge { font-family: 'Big Shoulders Display', 'Arial Narrow', sans-serif; font-weight: 800; letter-spacing: 0; overflow: hidden; }
+.team-hero { border-radius: 24px; }
+.team-hero .btn { border-radius: 999px; }
+@media (max-width: 640px) { .topbar { padding: 10px 12px; } h1 { font-size: 30px; } .card { border-radius: 18px; padding: 16px; } .app { padding: 16px 12px 60px; } }
+
+/* Home-plate badges: national titles and conference titles (trophy case, team hero) */
+.plate { display: inline-block; flex: none; }
+.plate text { font-family: var(--display); font-weight: 700; }
+.plate .ph { font-family: var(--body); }
+.trophy-case { display: flex; flex-direction: column; gap: 18px; }
+.trophy-row h3 { margin: 0 0 10px; display: flex; align-items: baseline; gap: 8px; }
+.trophy-row h3 .count { font-size: 13px; color: var(--muted); font-family: var(--body); font-weight: 600; letter-spacing: 0; }
+.trophies { display: flex; flex-wrap: wrap; gap: 10px; }
+.trophies a { display: block; border-radius: 10px; }
+.trophies a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.trophy-years { display: flex; flex-wrap: wrap; gap: 6px; }
+.trophy-years a { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; background: var(--panel); color: var(--ink); font-weight: 600; font-size: 13px; text-decoration: none; }
+.trophy-years a:hover { background: var(--chip); }
+.hero-trophies { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.hero-trophies .ht-count { font-size: 12.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.28); color: #fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .topbar { box-shadow: inset 0 -3px 0 var(--bar-line); } }
