@@ -21,9 +21,9 @@ These stay different on purpose. Never copy them across:
 | Save and logo-cache keys (`js/store.js`, `js/logos.js`) | `mcs-dynasty`, `mcs-logo-table-v1` | `sacaa-dynasty`, `sacaa-logo-table-v1` |
 | Team and conference names used in `tests/` | MCS teams (Oklahoma, Big Ten, ...) | SACAA teams (UCLA, Pac-10, ...) |
 | README sections "The league" and "Ratings" (how starting ratings were made) | | |
-| Color palette (the `:root` tokens at the top of `css/styles.css`, stat-band label colors, active tabs) | Night-game navy top bar | Lighter sky blue top bar (`--board: #2c71c7`), sky-tinted background. The owner asked for this in SACAA only. |
+| Color palette (the `:root` tokens at the top of `css/styles.css`, both light and dark; the brand-mark and tab-icon colors in `index.html`) | NCAA blue (`#009cde`), black and white: black top bar | Lighter sky blue top bar (`--bar: #2c71c7`), sky-tinted background, optic yellow edge. The owner asked for this in SACAA only. |
 
-Everything else is shared, including independents, home fields and city-named NCAA sites, regional midweek pairing (`js/geo.js`, whose city table covers both leagues' home cities), the team page layout and the postseason records line. As of the October 2026 sync, the two apps' engine files differ only in the user-visible wording above.
+Everything else is shared, including the Stadium Lights layout and fonts (Space Grotesk and Inter), the diamond mark, the home-plate title badges and the trophy case, independents, home fields and city-named NCAA sites, regional midweek pairing (`js/geo.js`, whose city table covers both leagues' home cities), the team page layout and the postseason records line. As of the October 2026 sync, the two apps' engine files differ only in the user-visible wording above.
 
 Internal identifiers such as `mcws`, `mcwsVenue` and `mcwsName` are shared by both apps. Keep them the same so code ports cleanly. Only text the user sees differs.
 

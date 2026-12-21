@@ -1,18 +1,18 @@
 // League pages: teams, team profiles, conferences, history, settings.
 
-import { ctx, S, app, modal, $, $$, esc, toast, changed, persist, flushSave, cache, team, teamInfo, logoImg, teamOptions, teamHref, confLogo, confHref, confInfo, confColor, imageFileToDataUrl, readableOn, openGame, resultText, plateBadge, wsShort } from './ui.js?v=20261221132516';
-import { isFinal, winnerOf, records, rpi, rating, indexName, usesNpi, NPI_DIALS, confStandings, regSeasonChamp, regSeasonChamps, isIndependent } from './standings.js?v=20261221132516';
-import { ovr } from './sim.js?v=20261221132516';
-import { latestPoll, pollRankMap, pollSizeOf, POLL_SIZES, DEFAULT_POLL_SIZE } from './polls.js?v=20261221132516';
-import { addTeam, removeTeam, renameTeam, addConference, renameConference, deleteConference, rebuildSchedule, startNextSeason, weekName, newLeague, beginOffseason, draftRemoveTeam, draftRestoreTeam, draftWarnings, coachName, coachSchool, hireCoach, newCoach, availableCoaches, backfillHitsErrors, placeRemaining, clearPoints, pointsLeft, migrateLeague, syncCoachBonus, devTotal, coachResumes, coachPrestige, prestigeLabel, coachBonus, programPrestiges, programLabel, fitLabel, prestigeOf, syncRecruiting, coachShortlist, hireUnnamed } from './league.js?v=20261221132516';
-import { starsLabel, describeUnit, pipeline, POS } from './recruiting.js?v=20261221132516';
-import { hotSeat, HEAT } from './hotseat.js?v=20261221132516';
-import { setRating } from './ratings.js?v=20261221132516';
-import { confFormatName, postseasonFinish, postseasonDetail, postseasonRecord, wsTeams, postWeeks, regWeeksOf, ncaaConfig, ncaaProblems, fieldSize, hasSupers, formatSummary, proposeField, DEFAULT_NCAA, mcwsVenue, allEvents, gameVenue } from './postseason.js?v=20261221132516';
-import { MIDWEEK, MIDWEEK_FREQ, DEFAULT_TOURNEY_WEEKS, DEFAULT_REG_WEEKS } from './schedule.js?v=20261221132516';
-import { exportLeague, clearLeague } from './store.js?v=20261221132516';
-import { clamp, fmtPct } from './util.js?v=20261221132516';
-import { recordBook, teamPollHistory, headToHead } from './records.js?v=20261221132516';
+import { ctx, S, app, modal, $, $$, esc, toast, changed, persist, flushSave, cache, team, teamInfo, logoImg, teamOptions, teamHref, confLogo, confHref, confInfo, confColor, imageFileToDataUrl, readableOn, openGame, resultText, plateBadge, wsShort } from './ui.js?v=20261221133058';
+import { isFinal, winnerOf, records, rpi, rating, indexName, usesNpi, NPI_DIALS, confStandings, regSeasonChamp, regSeasonChamps, isIndependent } from './standings.js?v=20261221133058';
+import { ovr } from './sim.js?v=20261221133058';
+import { latestPoll, pollRankMap, pollSizeOf, POLL_SIZES, DEFAULT_POLL_SIZE } from './polls.js?v=20261221133058';
+import { addTeam, removeTeam, renameTeam, addConference, renameConference, deleteConference, rebuildSchedule, startNextSeason, weekName, newLeague, beginOffseason, draftRemoveTeam, draftRestoreTeam, draftWarnings, coachName, coachSchool, hireCoach, newCoach, availableCoaches, backfillHitsErrors, placeRemaining, clearPoints, pointsLeft, migrateLeague, syncCoachBonus, devTotal, coachResumes, coachPrestige, prestigeLabel, coachBonus, programPrestiges, programLabel, fitLabel, prestigeOf, syncRecruiting, coachShortlist, hireUnnamed } from './league.js?v=20261221133058';
+import { starsLabel, describeUnit, pipeline, POS } from './recruiting.js?v=20261221133058';
+import { hotSeat, HEAT } from './hotseat.js?v=20261221133058';
+import { setRating } from './ratings.js?v=20261221133058';
+import { confFormatName, postseasonFinish, postseasonDetail, postseasonRecord, wsTeams, postWeeks, regWeeksOf, ncaaConfig, ncaaProblems, fieldSize, hasSupers, formatSummary, proposeField, DEFAULT_NCAA, mcwsVenue, allEvents, gameVenue } from './postseason.js?v=20261221133058';
+import { MIDWEEK, MIDWEEK_FREQ, DEFAULT_TOURNEY_WEEKS, DEFAULT_REG_WEEKS } from './schedule.js?v=20261221133058';
+import { exportLeague, clearLeague } from './store.js?v=20261221133058';
+import { clamp, fmtPct } from './util.js?v=20261221133058';
+import { recordBook, teamPollHistory, headToHead } from './records.js?v=20261221133058';
 
 const ui = { confFilter: '', ncaaDraft: null, teamSort: { k: 'ovr', dir: -1 }, coachSort: { k: 'now', dir: -1 }, teamTab: 'season', h2hSort: { k: 'g', dir: -1 }, h2hFilter: 'all', memberSort: { k: 'titles', dir: -1 } };
 
@@ -511,12 +511,17 @@ function trophyCase(name, history) {
     <div class="trophy-row"><h3>${esc(wsName)} appearances <span class="count">${T.ws.length}</span></h3>${T.ws.length ? `<div class="trophy-years">${T.ws.map(x => `<a href="${x.href}">${x.y}${x.won ? ' · champion' : ''}</a>`).join('')}</div>` : `<p class="small muted" style="margin:0">None yet.</p>`}</div>
   </div>`;
 }
+// "7 MCWS trips", or "1 trip to the National Championships" for a short name.
+function finalsTrips(n) {
+  const name = ctx.league.seasons[ctx.league.currentYear]?.settings?.mcwsName || '', short = wsShort(name), s = n === 1 ? '' : 's';
+  return name.split(/\s+/).length >= 3 ? `${n} ${esc(short)} trip${s}` : `${n} trip${s} to the ${esc(name)}`;
+}
 // A short line of badges for the team hero: national titles, then counts.
 function heroTrophies(name, history) {
   const T = teamTrophies(name, history), confN = T.reg.length + T.tourn.length;
   if (!T.nat.length && !confN && !T.ws.length) return '';
   return `<div class="hero-trophies">${T.nat.slice(0, 6).map(x => natBadge(x, 34)).join('')}${T.nat.length > 6 ? `<span class="ht-count">+${T.nat.length - 6}</span>` : ''}
-    ${T.nat.length ? `<span class="ht-count">${T.nat.length} national title${T.nat.length === 1 ? '' : 's'}</span>` : ''}${T.ws.length ? `<span class="ht-count">${T.ws.length} ${esc(wsShort(ctx.league.seasons[ctx.league.currentYear]?.settings?.mcwsName))} trip${T.ws.length === 1 ? '' : 's'}</span>` : ''}${confN ? `<span class="ht-count">${confN} conference title${confN === 1 ? '' : 's'}</span>` : ''}</div>`;
+    ${T.nat.length ? `<span class="ht-count">${T.nat.length} national title${T.nat.length === 1 ? '' : 's'}</span>` : ''}${T.ws.length ? `<span class="ht-count">${finalsTrips(T.ws.length)}</span>` : ''}${confN ? `<span class="ht-count">${confN} conference title${confN === 1 ? '' : 's'}</span>` : ''}</div>`;
 }
 
 // Program history: all-time totals, poll history by season, dynasty record.
