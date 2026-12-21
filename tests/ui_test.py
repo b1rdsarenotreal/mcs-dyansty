@@ -26,6 +26,12 @@ try:
         open_all = "document.querySelectorAll('details').forEach(d => d.open = true)"
         for sel, val in [("select[data-format='Big Ten']", "double"), ("select[data-size='Big Ten']", "8"), ("select[data-format='Horizon']", "double"), ("select[data-weekend='Big Ten']", "dh-sun")]:
             pg.evaluate(open_all); pg.select_option(sel, val); pg.wait_for_timeout(200)
+        # Standings: every conference at once, or one with the full table and the race
+        assert pg.locator(".st-panel").count() >= 6 and pg.locator(".st-pills a.on", has_text="All conferences").count() == 1
+        pg.click(".st-pills a:has-text('Big Ten')"); pg.wait_for_selector(".st-full")
+        assert pg.locator(".st-race .st-rr").count() >= 5 and pg.locator(".st-leaders a.on").count() == 1, "single conference: race and leaders"
+        assert "Neutral" in pg.locator(".st-full thead").inner_text()
+        pg.screenshot(path=f"{OUT}/01b-standings-solo.png", full_page=True)
         pg.goto(url + "#/schedule"); pg.wait_for_selector(".game")
         pg.click("#w-sim"); pg.wait_for_timeout(300)
         pg.screenshot(path=f"{OUT}/02-schedule.png", full_page=False)

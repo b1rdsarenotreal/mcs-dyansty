@@ -1,14 +1,14 @@
 // Season pages: home, schedule, standings, rankings and postseason.
 
-import { ctx, S, app, modal, $, $$, esc, toast, changed, persist, cache, team, teamOptions, teamNames, confLogo, confHref, confColor, confInfo, gameCard, compactCard, placeholderCard, bindGameCards, openGame, resultText, DAY_NAMES, readableOn, teamInfo, logoImg, teamHref } from './ui.js?v=20261221133949';
-import { isFinal, winnerOf, records, rpi, rating, indexName, usesNpi, NPI_DIALS, confStandings, conferences, regSeasonChamp, regSeasonChamps, TIEBREAKERS, quadrants, quadCuts, isIndependent, INDEPENDENT } from './standings.js?v=20261221133949';
-import { latestPoll, generatePoll, pollRankMap, pollSizeOf, VOTER_PANEL, voterStyle, votersOf, addRandomVoter, removeVoter } from './polls.js?v=20261221133949';
-import { ovr } from './sim.js?v=20261221133949';
-import { simGames, addGame, weekName } from './league.js?v=20261221133949';
-import { CONF_FORMATS, confFormatName, confKind } from './postseason.js?v=20261221133949';
-import { COMMITTEE_TIERS, COMMITTEE_SHORT, committeeSheet, compareTeams, mcwsVenue, postWeeks, regWeeksOf, ncaaConfig, hasSupers, fieldSize, wsTeams, formatSummary, shownSeed, postseasonBonus, defaultConfTourneySize, confTourneySeeds, reseedConfTourney, proposeField, lockField, pods, nodeTeams, nodeNeeded, runnerUp, committeeOrder, autoBids, refLabel, setConfFormat, ensureLayout, confHost, setConfHost, mcwsHistory, selectionBoard, setAtLarge, confirmField, unconfirmField, bracketology, BRACKETOLOGY_FROM_WEEK } from './postseason.js?v=20261221133949';
-import { fmtPct, hashStr } from './util.js?v=20261221133949';
-import { DAY_ORDER, CONF_WEEKENDS, applyConfWeekend } from './schedule.js?v=20261221133949';
+import { ctx, S, app, modal, $, $$, esc, toast, changed, persist, cache, team, teamOptions, teamNames, confLogo, confHref, confColor, confInfo, gameCard, compactCard, placeholderCard, bindGameCards, openGame, resultText, DAY_NAMES, readableOn, teamInfo, logoImg, teamHref } from './ui.js?v=20261221151316';
+import { isFinal, winnerOf, records, rpi, rating, indexName, usesNpi, NPI_DIALS, confStandings, conferences, regSeasonChamp, regSeasonChamps, TIEBREAKERS, quadrants, quadCuts, isIndependent, INDEPENDENT } from './standings.js?v=20261221151316';
+import { latestPoll, generatePoll, pollRankMap, pollSizeOf, VOTER_PANEL, voterStyle, votersOf, addRandomVoter, removeVoter } from './polls.js?v=20261221151316';
+import { ovr } from './sim.js?v=20261221151316';
+import { simGames, addGame, weekName } from './league.js?v=20261221151316';
+import { CONF_FORMATS, confFormatName, confKind } from './postseason.js?v=20261221151316';
+import { COMMITTEE_TIERS, COMMITTEE_SHORT, committeeSheet, compareTeams, mcwsVenue, postWeeks, regWeeksOf, ncaaConfig, hasSupers, fieldSize, wsTeams, formatSummary, shownSeed, postseasonBonus, defaultConfTourneySize, confTourneySeeds, reseedConfTourney, proposeField, lockField, pods, nodeTeams, nodeNeeded, runnerUp, committeeOrder, autoBids, refLabel, setConfFormat, ensureLayout, confHost, setConfHost, mcwsHistory, selectionBoard, setAtLarge, confirmField, unconfirmField, bracketology, BRACKETOLOGY_FROM_WEEK } from './postseason.js?v=20261221151316';
+import { fmtPct, hashStr } from './util.js?v=20261221151316';
+import { DAY_ORDER, CONF_WEEKENDS, applyConfWeekend } from './schedule.js?v=20261221151316';
 
 // " at Easton Stadium, Los Angeles, Calif." for a host school with a home field.
 const atField = (s, school) => { const t = s.teams[school]; const f = [t?.stadium, t?.city].filter(Boolean).join(', '); return f ? ` at ${esc(f)}` : ''; };
@@ -207,50 +207,79 @@ export function renderSchedule() {
 
 // ---------- Standings ----------
 
-export function renderStandings() {
+const strk = v => v ? `<span class="${v[0] === 'W' ? 'good' : 'bad'}">${esc(v)}</span>` : '';
+// Standings: every conference at once (a panel each), or one conference with
+// the full table and the race (#/standings/<conference>).
+export function renderStandings(arg = '') {
   const s = S(), recs = cache.recs(), r = rating(s);
   const regRecs = records(s, g => g.type === 'regular');
   const confs = Object.keys(ctx.league.conferences).filter(c => !isIndependent(c) && Object.values(s.teams).some(t => t.conference === c));
+  const solo = confs.includes(arg) ? arg : null;
   // Independents: no conference record, so they're listed by overall record.
   const indep = Object.values(s.teams).filter(t => isIndependent(t.conference)).map(t => t.school)
     .sort((a, b) => (recs[b].w / Math.max(1, recs[b].w + recs[b].l)) - (recs[a].w / Math.max(1, recs[a].w + recs[a].l)) || (r[a]?.rank ?? 999) - (r[b]?.rank ?? 999));
-  const indepCard = indep.length ? `<div class="card"><div class="row" style="margin-bottom:8px"><a href="${confHref(INDEPENDENT)}">${confLogo(INDEPENDENT, 30)}</a><h2 style="margin:0"><a class="team-link" href="${confHref(INDEPENDENT)}">Independents</a></h2><span class="spacer"></span><span class="muted small">No conference: at-large bids only</span></div>
+  const indepCard = indep.length && !solo ? `<div class="card st-panel"><div class="st-band" style="--cc:#3a414c;color:#fff"><a href="${confHref(INDEPENDENT)}">${confLogo(INDEPENDENT, 34)}</a><h2><a href="${confHref(INDEPENDENT)}">Independents</a></h2></div>
       <div class="table-wrap"><table><thead><tr><th></th><th>Team</th><th class="num">Overall</th><th class="num">${indexName(s)}</th><th class="num">Home</th><th class="num">Away</th><th class="num">Strk</th></tr></thead>
-        <tbody>${indep.map((t, i) => `<tr><td class="num muted">${i + 1}</td><td>${team(t)}</td><td class="num"><b>${recs[t].w}-${recs[t].l}</b></td><td class="num">${r[t]?.rank ?? '—'}</td><td class="num">${recs[t].hw}-${recs[t].hl}</td><td class="num">${recs[t].aw}-${recs[t].al}</td><td class="num">${recs[t].streak || ''}</td></tr>`).join('')}</tbody></table></div></div>` : '';
-  const card = c => {
-    const st = confStandings(s, c, regRecs, r);
-    const n = st.length;
+        <tbody>${indep.map((t, i) => `<tr><td class="num muted">${i + 1}</td><td>${team(t)}</td><td class="num"><b>${recs[t].w}-${recs[t].l}</b></td><td class="num">${r[t]?.rank ?? '—'}</td><td class="num">${recs[t].hw}-${recs[t].hl}</td><td class="num">${recs[t].aw}-${recs[t].al}</td><td class="num">${strk(recs[t].streak)}</td></tr>`).join('')}</tbody></table></div></div>` : '';
+  // Regular-season conference games still to play, per team.
+  const left = {};
+  for (const g of s.games) if (g.type === 'regular' && g.confGame && !isFinal(g)) for (const t of [g.home, g.away]) left[t] = (left[t] || 0) + 1;
+  const lastN = (t, n) => (recs[t].results || []).slice(-n);
+  const l10 = t => { const x = lastN(t, 10); return `${x.filter(v => v === 'W').length}-${x.filter(v => v === 'L').length}`; };
+  const form = t => `<span class="st-form" aria-label="Last five: ${lastN(t, 5).join(' ')}">${lastN(t, 5).map(v => `<i class="${v === 'W' ? 'w' : 'l'}"></i>`).join('')}</span>`;
+  const gbTxt = x => x.gb ? x.gb.toFixed(1).replace('.0', '') : '—';
+  const info = c => {
+    const st = confStandings(s, c, regRecs, r), n = st.length;
     const size = Math.min(n, s.settings.confTourney?.[c] ?? defaultConfTourneySize(n));
-    const champ = regSeasonChamp(s, c, regRecs, r);
-    const tchamp = s.post?.confT?.[c]?.champion;
-    const canSize = s.phase === 'regular';
     // Fail-safe check: scheduled conference games should be equal (manual edits can change that).
     const sched = Object.fromEntries(st.map(x => [x.team, 0]));
     for (const g of s.games) if (g.type === 'regular' && g.confGame && g.home in sched && g.away in sched) { sched[g.home]++; sched[g.away]++; }
     const uneven = new Set(Object.values(sched)).size > 1;
-    return `<div class="card">${uneven ? `<div class="hint warn small" style="margin-bottom:8px">Conference schedules are uneven: ${Object.entries(sched).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${esc(t)} ${n}`).join(', ')} conference games. This usually comes from editing games by hand; fix the games or rebuild the schedule in Settings.</div>` : ''}
-      <div class="row" style="margin-bottom:8px"><a href="${confHref(c)}">${confLogo(c, 30)}</a><h2 style="margin:0"><a class="team-link" href="${confHref(c)}">${esc(c)}</a></h2><span class="spacer"></span>
-        ${tchamp ? `<span class="badge gold">Tournament: ${esc(tchamp)}</span>` : ''}</div>
-      <div class="table-wrap"><table>
-        <thead><tr><th></th><th>Team</th><th class="num">Conf</th><th class="num">GB</th><th class="num">Overall</th><th class="num">Home</th><th class="num">Away</th><th class="num">Strk</th></tr></thead>
-        <tbody>${st.map((x, i) => `<tr class="${i === size - 1 && size < n ? 'cutline' : ''}"><td class="num muted">${i + 1}</td>
-          <td>${team(x.team)}</td>
-          <td class="num"><b>${x.cw}-${x.cl}</b></td><td class="num">${x.gb ? x.gb.toFixed(1).replace('.0', '') : '—'}</td>
-          <td class="num">${recs[x.team].w}-${recs[x.team].l}</td><td class="num">${x.hw}-${x.hl}</td><td class="num">${x.aw}-${x.al}</td>
-          <td class="num">${x.streak || ''}</td></tr>`).join('')}</tbody></table></div>
-      <details class="small" style="margin-top:8px"><summary class="muted">Commissioner</summary><div class="row" style="margin-top:8px">
+    return { st, n, size, tchamp: s.post?.confT?.[c]?.champion, uneven, sched };
+  };
+  const canSize = s.phase === 'regular';
+  const commish = (c, { st, n, size }) => `<details class="small st-commish"><summary class="muted">Commissioner</summary><div class="row" style="margin-top:8px">
         <label class="field">Regular-season champion <select data-champ="${esc(c)}"><option value="">Automatic (${esc(regSeasonChamps({ ...s, overrides: {} }, c, regRecs, r).join(' & ') || '—')})</option>${teamOptions(s.overrides.regChamps?.[c], { blank: false, list: st.map(x => x.team) })}</select></label>
         <label class="field">Weekend series <select data-weekend="${esc(c)}">${CONF_WEEKENDS.map(([k, l]) => `<option value="${k}" ${(s.settings.confWeekend?.[c] || 'fss') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="field">Tournament format <select data-format="${esc(c)}" ${canSize ? '' : 'disabled'}>${CONF_FORMATS.map(([k, l]) => `<option value="${k}" ${(s.settings.confFormat?.[c] || 'single') === k ? 'selected' : ''}>${l}${k === 'playin' && size < 5 ? ' (top 5 or more; double elimination for now)' : ''}</option>`).join('')}</select></label>
         <label class="field">Tournament teams <select data-size="${esc(c)}" ${canSize ? '' : 'disabled'}>${[0, ...Array.from({ length: Math.max(0, Math.min(n, 16) - 1) }, (_, i) => i + 2)].map(k => `<option value="${k}" ${k === size ? 'selected' : ''}>${k ? `Top ${k}` : 'No tournament'}</option>`).join('')}</select></label>
-      </div>${canSize ? '' : `<p class="muted">Tournament size and format are locked once the tournaments are set. You can still switch a tournament's format on the Postseason page until its first game.</p>`}</details>
-    </div>`;
-  };
+      </div>${canSize ? '' : `<p class="muted">Tournament size and format are locked once the tournaments are set. You can still switch a tournament's format on the Postseason page until its first game.</p>`}</details>`;
+  const unevenNote = ({ uneven, sched }) => uneven ? `<div class="hint warn small" style="margin-bottom:8px">Conference schedules are uneven: ${Object.entries(sched).sort((a, b) => b[1] - a[1]).map(([t, k]) => `${esc(t)} ${k}`).join(', ')} conference games. This usually means a game was added or removed by hand.</div>` : '';
+  const band = (c, I, big) => { const cc = confColor(c), lead = I.st[0];
+    return `<div class="st-band" style="--cc:${esc(cc)};color:${esc(readableOn(cc))}"><a href="${confHref(c)}">${confLogo(c, big ? 44 : 34)}</a><h2>${big ? esc(c) : `<a href="#/standings/${encodeURIComponent(c)}">${esc(c)}</a>`}</h2>
+      <span class="st-lead">${I.tchamp ? `Tournament champion: ${esc(I.tchamp)}` : lead ? `${esc(lead.team)} leads at ${lead.cw}-${lead.cl}` : ''}</span></div>`; };
+  const cutRow = (I, cols) => I.size < I.n ? `<tr class="st-cutlab"><td colspan="${cols}">Top ${I.size} make the conference tournament</td></tr>` : '';
+  const panel = c => { const I = info(c);
+    return `<div class="card st-panel">${band(c, I)}${unevenNote(I)}
+      <div class="table-wrap"><table>
+        <thead><tr><th></th><th>Team</th><th class="num">Conf</th><th class="num">GB</th><th class="num">Overall</th><th class="num">L10</th><th class="num">Strk</th></tr></thead>
+        <tbody>${I.st.map((x, i) => `<tr class="${i === I.size - 1 && I.size < I.n ? 'cutline' : ''}"><td class="num muted">${i + 1}</td><td>${team(x.team)}</td>
+          <td class="num"><b>${x.cw}-${x.cl}</b></td><td class="num muted">${gbTxt(x)}</td><td class="num">${recs[x.team].w}-${recs[x.team].l}</td><td class="num">${l10(x.team)}</td><td class="num">${strk(x.streak)}</td></tr>${i === I.size - 1 ? cutRow(I, 7) : ''}`).join('')}</tbody></table></div>
+      <div class="row st-foot"><a class="btn sm" href="#/standings/${encodeURIComponent(c)}">Full standings</a><span class="spacer"></span>${commish(c, I)}</div></div>`; };
+  const soloView = c => { const I = info(c), maxGb = Math.max(1, ...I.st.map(x => x.gb || 0)), lead = I.st[0];
+    return `<div class="st-solo"><div class="card st-panel st-main">${band(c, I, true)}${unevenNote(I)}
+      <div class="table-wrap"><table class="st-full">
+        <thead><tr><th></th><th>Team</th><th class="num">Conf</th><th>Pct</th><th class="num">GB</th><th class="num" title="Conference games left">Left</th><th class="num">Overall</th><th class="num">Home</th><th class="num">Away</th><th class="num">Neutral</th><th class="num" title="Runs scored and allowed">RS–RA</th><th>Last 5</th><th class="num">L10</th><th class="num">Strk</th><th class="num">${indexName(s)}</th></tr></thead>
+        <tbody>${I.st.map((x, i) => { const R = recs[x.team], p = (x.cw + x.cl) ? x.cw / (x.cw + x.cl) : 0, d = R.rs - R.ra;
+          return `<tr class="${i === I.size - 1 && I.size < I.n ? 'cutline' : ''}"><td class="num muted">${i + 1}</td><td>${team(x.team)}</td><td class="num"><b>${x.cw}-${x.cl}</b></td>
+            <td><span class="st-pct"><i style="width:${(p * 100).toFixed(0)}%"></i></span> <span class="muted small">${fmtPct(p)}</span></td><td class="num">${gbTxt(x)}</td><td class="num muted">${left[x.team] || 0}</td>
+            <td class="num">${R.w}-${R.l}</td><td class="num">${R.hw}-${R.hl}</td><td class="num">${R.aw}-${R.al}</td><td class="num">${R.nw || 0}-${R.nl || 0}</td>
+            <td class="num">${R.rs}–${R.ra} <span class="${d >= 0 ? 'good' : 'bad'}">${d >= 0 ? '+' : ''}${d}</span></td><td>${form(x.team)}</td><td class="num">${l10(x.team)}</td><td class="num">${strk(R.streak)}</td><td class="num">${r[x.team]?.rank ?? '—'}</td></tr>${i === I.size - 1 ? cutRow(I, 15) : ''}`; }).join('')}</tbody></table></div>
+      <div class="row st-foot"><span class="small muted">${I.size < I.n ? `The line marks the top ${I.size}, who make the conference tournament.` : I.size ? `All ${I.n} teams make the conference tournament.` : 'No conference tournament this season.'}</span><span class="spacer"></span>${commish(c, I)}</div></div>
+      <aside class="st-side">
+        <div class="card"><h3>The race</h3><div class="st-race">${I.st.slice(0, 10).map((x, i) => { const tc = teamInfo(x.team)?.color || '#555555';
+          return `<div class="st-rr"><span class="muted">${i + 1}</span><a class="st-track" href="#/team/${encodeURIComponent(x.team)}" title="${esc(x.team)}"><i style="width:${Math.max(22, 100 - Math.max(0, x.gb || 0) / maxGb * 78).toFixed(0)}%;background:${esc(tc)}"></i><span style="color:${esc(readableOn(tc))}">${esc(x.team)}</span></a><span class="small muted">${x.gb > 0 ? `${gbTxt(x)} GB` : 'Lead'}</span></div>`; }).join('')}</div>
+          ${lead ? `<p class="small muted" style="margin:10px 0 0">${esc(lead.team)} has ${left[lead.team] || 0} conference game${left[lead.team] === 1 ? '' : 's'} left.</p>` : ''}</div>
+        <div class="card"><h3>Every conference leader</h3><div class="st-leaders">${confs.map(k => { const top = confStandings(s, k, regRecs, r)[0];
+          return `<a class="${k === c ? 'on' : ''}" href="#/standings/${encodeURIComponent(k)}">${confLogo(k, 26)}<span>${top ? esc(top.team) : '—'}</span><b>${top ? `${top.cw}-${top.cl}` : ''}</b></a>`; }).join('')}</div></div>
+      </aside></div>`; };
+  const pills = `<div class="st-pills" role="group" aria-label="Conference"><a class="${solo ? '' : 'on'}" href="#/standings">All conferences</a>${confs.map(c => `<a class="${c === solo ? 'on' : ''}" href="#/standings/${encodeURIComponent(c)}">${confLogo(c, 24)}<span>${esc(confInfo(c).abbr && c.length > 14 ? confInfo(c).abbr : c)}</span></a>`).join('')}</div>`;
   app.innerHTML = `
-    <div class="section-head"><h1>${s.year} Standings</h1><span class="muted">Ordered by conference winning percentage. The line marks the conference tournament cut.</span></div>
-    <details class="card small" style="margin-bottom:16px"><summary><b>Tiebreakers</b></summary><ol style="margin:8px 0 0 18px">${TIEBREAKERS.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
+    <div class="section-head"><h1>${s.year} Standings</h1><span class="muted">${solo ? esc(solo) : 'Ordered by conference winning percentage. The line marks the conference tournament cut.'}</span></div>
+    ${pills}
+    ${solo ? soloView(solo) : `<details class="card small" style="margin-bottom:16px"><summary><b>Tiebreakers</b></summary><ol style="margin:8px 0 0 18px">${TIEBREAKERS.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
       <p class="muted" style="margin:6px 0 0">The same order seeds the conference tournaments.</p></details>
-    <div class="grid wide">${confs.map(card).join('')}${indepCard}</div>`;
+    <div class="grid wide st-grid">${confs.map(panel).join('')}${indepCard}</div>`}`;
   $$('[data-champ]').forEach(sel => (sel.onchange = () => {
     s.overrides.regChamps ||= {};
     if (sel.value) s.overrides.regChamps[sel.dataset.champ] = sel.value; else delete s.overrides.regChamps[sel.dataset.champ];
