@@ -107,6 +107,8 @@ try:
         pg.screenshot(path=f"{OUT}/06c-bracketology.png", full_page=True)
         pg.click("[data-tab=poll]"); pg.wait_for_timeout(200)
         pg.goto(url + "#/postseason"); pg.wait_for_timeout(300)
+        assert pg.locator(".ps-stage.now", has_text="Conference tournaments").count() == 1, "overview tracker marks conference tournaments as under way"
+        pg.click("[data-pt=conf]"); pg.wait_for_timeout(300)
         pg.screenshot(path=f"{OUT}/07-conf-tourneys.png", full_page=True)
         # change a tournament host
         sel = pg.locator("select[data-host='MAC']")
@@ -164,6 +166,17 @@ try:
         assert "Firestone Stadium" in pg.content() and "Akron, Ohio" in pg.content(), "MCWS venue"
         champ = pg.locator(".banner .big").first.text_content()
         print("champion:", champ)
+        pg.click("[data-pt=overview]"); pg.wait_for_timeout(300)
+        assert pg.locator(".banner").count() == 0 and champ in pg.locator(".ps-champ h2").inner_text(), "overview champion banner"
+        assert pg.locator(".ps-tile").count() >= 4 + 1, "overview tiles for regionals and the MCWS"
+        pg.screenshot(path=f"{OUT}/10b-overview.png", full_page=True)
+        pg.click("[data-pt=bracket]"); pg.wait_for_timeout(300)
+        assert pg.locator(".bk.bk-4").count() == 1 and pg.locator(".bk-pod").count() == 5, "4-team bracket: four regionals and the MCWS"
+        seeds = pg.evaluate("[...document.querySelectorAll('.bk-seed')].map(e => e.textContent.trim()).filter(Boolean).map(Number)")
+        assert seeds and max(seeds) <= 16, seeds
+        pg.locator("[data-pod]").first.click(); pg.wait_for_timeout(200)
+        assert pg.locator(".bk-games .bgame").count() >= 4, "a regional opens to its games"
+        pg.screenshot(path=f"{OUT}/10c-bracket.png", full_page=True)
         pg.goto(url + "#/team/" + champ); pg.wait_for_timeout(400)
         pg.screenshot(path=f"{OUT}/11-team.png", full_page=True)
         pg.click("[data-ttab=history]"); pg.wait_for_timeout(250)
@@ -302,7 +315,14 @@ try:
         pg.click("[data-pt=mcws]"); pg.wait_for_timeout(300)
         assert "Bracket A" in pg.content() and "Bracket B" in pg.content() and "Championship Series" in pg.content()
         pg.screenshot(path=f"{OUT}/16h-mcws8.png", full_page=True)
-        assert tabs.index("Participants") == tabs.index("Super Regionals") + 1, tabs
+        assert tabs.index("Bracket") == tabs.index("Super Regionals") + 1 and tabs.index("Participants") == tabs.index("Bracket") + 1, tabs
+        pg.click("[data-pt=bracket]"); pg.wait_for_timeout(300)
+        assert pg.locator(".bk.bk-8").count() == 1 and pg.locator(".bk-pod").count() == 16 + 8 + 2, "16 regionals, 8 supers, Bracket A and B"
+        seeds = pg.evaluate("[...document.querySelectorAll('.bk-seed')].map(e => e.textContent.trim()).filter(Boolean).map(Number)")
+        assert sorted(set(seeds)) == list(range(1, 17)), seeds
+        pg.screenshot(path=f"{OUT}/16j-bracket.png", full_page=True)
+        pg.click("[data-pt=overview]"); pg.wait_for_timeout(300)
+        assert pg.locator(".ps-stage").count() == 6 and pg.locator(".ps-stage.champ").count() == 1, "tracker with super regionals and a champion"
         pg.click("[data-pt=participants]"); pg.wait_for_timeout(300)
         assert pg.locator("table.participants tbody tr").count() == 8, "eight MCWS participants"
         assert "8 of 8 spots filled" in pg.content()
@@ -361,7 +381,7 @@ try:
             for path in pages:
                 lp.goto(url + path); lp.wait_for_timeout(250)
                 if path == "#/postseason":
-                    for tab in ["conf", "field", "regionals", "participants", "mcws"]:
+                    for tab in ["overview", "conf", "field", "regionals", "bracket", "participants", "mcws"]:
                         if lp.locator(f"[data-pt={tab}]").count():
                             lp.click(f"[data-pt={tab}]"); lp.wait_for_timeout(150)
                             r = lp.evaluate(CHECK)

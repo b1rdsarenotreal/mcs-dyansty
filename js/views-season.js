@@ -1,14 +1,14 @@
 // Season pages: home, schedule, standings, rankings and postseason.
 
-import { ctx, S, app, modal, $, $$, esc, toast, changed, persist, cache, team, teamOptions, teamNames, confLogo, confHref, confColor, confInfo, gameCard, compactCard, placeholderCard, bindGameCards, openGame, resultText, DAY_NAMES, readableOn, teamInfo, logoImg, teamHref } from './ui.js?v=20261221153344';
-import { isFinal, winnerOf, records, rpi, rating, indexName, usesNpi, NPI_DIALS, confStandings, conferences, regSeasonChamp, regSeasonChamps, TIEBREAKERS, quadrants, quadCuts, isIndependent, INDEPENDENT } from './standings.js?v=20261221153344';
-import { latestPoll, generatePoll, pollRankMap, pollSizeOf, VOTER_PANEL, voterStyle, votersOf, addRandomVoter, removeVoter } from './polls.js?v=20261221153344';
-import { ovr } from './sim.js?v=20261221153344';
-import { simGames, addGame, weekName } from './league.js?v=20261221153344';
-import { CONF_FORMATS, confFormatName, confKind } from './postseason.js?v=20261221153344';
-import { COMMITTEE_TIERS, COMMITTEE_SHORT, committeeSheet, compareTeams, mcwsVenue, postWeeks, regWeeksOf, ncaaConfig, hasSupers, fieldSize, wsTeams, formatSummary, shownSeed, postseasonBonus, defaultConfTourneySize, confTourneySeeds, reseedConfTourney, proposeField, lockField, pods, nodeTeams, nodeNeeded, runnerUp, committeeOrder, autoBids, refLabel, setConfFormat, ensureLayout, confHost, setConfHost, mcwsHistory, selectionBoard, setAtLarge, confirmField, unconfirmField, bracketology, BRACKETOLOGY_FROM_WEEK } from './postseason.js?v=20261221153344';
-import { fmtPct, hashStr } from './util.js?v=20261221153344';
-import { DAY_ORDER, CONF_WEEKENDS, applyConfWeekend } from './schedule.js?v=20261221153344';
+import { ctx, S, app, modal, $, $$, esc, toast, changed, persist, cache, team, teamOptions, teamNames, confLogo, confHref, confColor, confInfo, gameCard, compactCard, placeholderCard, bindGameCards, openGame, resultText, DAY_NAMES, readableOn, teamInfo, logoImg, teamHref, plateBadge, wsShort } from './ui.js?v=20261221160506';
+import { isFinal, winnerOf, records, rpi, rating, indexName, usesNpi, NPI_DIALS, confStandings, conferences, regSeasonChamp, regSeasonChamps, TIEBREAKERS, quadrants, quadCuts, isIndependent, INDEPENDENT } from './standings.js?v=20261221160506';
+import { latestPoll, generatePoll, pollRankMap, pollSizeOf, VOTER_PANEL, voterStyle, votersOf, addRandomVoter, removeVoter } from './polls.js?v=20261221160506';
+import { ovr } from './sim.js?v=20261221160506';
+import { simGames, addGame, weekName } from './league.js?v=20261221160506';
+import { CONF_FORMATS, confFormatName, confKind } from './postseason.js?v=20261221160506';
+import { COMMITTEE_TIERS, COMMITTEE_SHORT, committeeSheet, compareTeams, mcwsVenue, postWeeks, regWeeksOf, ncaaConfig, hasSupers, fieldSize, wsTeams, formatSummary, shownSeed, postseasonBonus, defaultConfTourneySize, confTourneySeeds, reseedConfTourney, proposeField, lockField, pods, nodeTeams, nodeNeeded, runnerUp, committeeOrder, autoBids, refLabel, setConfFormat, ensureLayout, confHost, setConfHost, mcwsHistory, selectionBoard, setAtLarge, confirmField, unconfirmField, bracketology, BRACKETOLOGY_FROM_WEEK } from './postseason.js?v=20261221160506';
+import { fmtPct, hashStr } from './util.js?v=20261221160506';
+import { DAY_ORDER, CONF_WEEKENDS, applyConfWeekend } from './schedule.js?v=20261221160506';
 
 // " at Easton Stadium, Los Angeles, Calif." for a host school with a home field.
 const atField = (s, school) => { const t = s.teams[school]; const f = [t?.stadium, t?.city].filter(Boolean).join(', '); return f ? ` at ${esc(f)}` : ''; };
@@ -740,14 +740,14 @@ export function renderPostseason(arg = '') {
 function renderPostseasonPage() {
   const s = S(), p = s.post || {};
   const cfg = ncaaConfig(s);
-  const defaultTab = { regular: 'conf', conf: 'conf', selection: 'field', regionals: 'regionals', supers: 'supers', mcws: 'mcws', complete: 'mcws' }[s.phase];
-  const tabs = { conf: 'Conference tournaments', field: 'Selection', regionals: 'Regionals', ...(hasSupers(cfg) ? { supers: 'Super Regionals' } : {}), participants: 'Participants', mcws: s.settings.mcwsName.replace("Men's College World Series", 'MCWS') };
+  const defaultTab = s.phase === 'selection' ? 'field' : 'overview';
+  const tabs = { overview: 'Overview', conf: 'Conference tournaments', field: 'Selection', regionals: 'Regionals', ...(hasSupers(cfg) ? { supers: 'Super Regionals' } : {}), bracket: 'Bracket', participants: 'Participants', mcws: s.settings.mcwsName.replace("Men's College World Series", 'MCWS') };
   if (!ui.postTab || !tabs[ui.postTab]) ui.postTab = defaultTab;
   const left = s.games.filter(g => g.type !== 'regular' && !isFinal(g)).length + (s.phase === 'regular' ? 1 : 0);
   app.innerHTML = `
     <div class="section-head"><h1>${s.year} Postseason</h1><span class="muted">${PHASE_TEXT[s.phase]}</span><span class="spacer"></span>
       ${s.phase !== 'complete' && s.phase !== 'regular' ? '<button class="btn" id="ps-all">🎲 Sim rest of postseason</button>' : ''}</div>
-    ${p.champion ? `<div class="banner" style="background:linear-gradient(120deg, ${esc(teamInfo(p.champion).color)}, #15171c)"><span class="trophy">🏆</span><div><div class="small" style="opacity:.8">${s.year} National Champion</div><div class="big">${esc(p.champion)}</div><div class="small" style="opacity:.8">Runner-up: ${esc(p.runnerUp)}</div></div></div><div style="height:16px"></div>` : ''}
+    ${p.champion && !['overview', 'bracket'].includes(ui.postTab) ? `<div class="banner" style="background:linear-gradient(120deg, ${esc(teamInfo(p.champion).color)}, #15171c)"><span class="trophy">🏆</span><div><div class="small" style="opacity:.8">${s.year} National Champion</div><div class="big">${esc(p.champion)}</div><div class="small" style="opacity:.8">Runner-up: ${esc(p.runnerUp)}</div></div></div><div style="height:16px"></div>` : ''}
     <div class="steps">${Object.entries(tabs).map(([k, l]) => `<a href="#/postseason" data-pt="${k}" class="${ui.postTab === k ? 'active' : ''}">${esc(l)}</a>`).join('')}</div>
     <div id="ps"></div>`;
   $$('[data-pt]').forEach(a => (a.onclick = e => { e.preventDefault(); ui.postTab = a.dataset.pt; renderPostseasonPage(); }));
@@ -756,8 +756,154 @@ function renderPostseasonPage() {
     simAndReport(g => g.type !== 'regular', 'in the postseason', { autoLock: true });
   };
   const root = $('#ps');
-  ({ conf: renderConfTourneys, field: renderField, regionals: renderRegionals, supers: renderSupers, participants: renderParticipants, mcws: renderMcws })[ui.postTab](root);
+  ({ overview: renderOverview, bracket: renderBracket, conf: renderConfTourneys, field: renderField, regionals: renderRegionals, supers: renderSupers, participants: renderParticipants, mcws: renderMcws })[ui.postTab](root);
   bindGameCards(root);
+}
+
+// ---------- Overview and Bracket ----------
+
+// Seeds shown in the bracket: national seeds 1-16 only.
+const BRACKET_SEEDS = 16;
+const bracketSeed = (s, t) => { const f = s.post?.field?.find(x => x.team === t); return f && f.seed <= BRACKET_SEEDS ? f.seed : null; };
+const gameById = (s, id) => s.games.find(g => g.id === id);
+const playedGames = (s, ev, pick = () => true) => (ev?.nodes || []).filter(n => n.gameId && pick(n)).map(n => gameById(s, n.gameId)).filter(g => g && isFinal(g));
+const abbrOf = t => teamInfo(t)?.abbr || t;
+// "MILW 4, SCSU 3": the winner first.
+const scoreLine = g => { const w = winnerOf(g), l = w === g.home ? g.away : g.home, wr = w === g.home ? g.homeR : g.awayR, lr = w === g.home ? g.awayR : g.homeR; return { w, l, wr, lr }; };
+const finalsEvent = (s, cfg) => (cfg.wsSize === 8 ? s.post?.mcwsFinals : s.post?.mcws) || null;
+const finalsGames = (s, cfg) => { const ev = finalsEvent(s, cfg); return playedGames(s, ev, n => cfg.wsSize === 8 || n.sec === 'F'); };
+
+function postStages(s, cfg) {
+  const p = s.post || {}, ph = s.phase;
+  const confs = Object.values(p.confT || {}), crowned = confs.filter(e => e.champion).length;
+  const order = ['regular', 'conf', 'selection', 'regionals', 'supers', 'mcws', 'complete'];
+  const at = order.indexOf(ph);
+  const state = key => { const i = order.indexOf(key); return at > i ? 'done' : at === i ? 'now' : 'next'; };
+  const regs = p.regionals || [], regDone = regs.filter(e => e.champion).length;
+  const sups = p.supers || [], supDone = sups.filter(e => e.champion).length;
+  const bw = (p.mcwsBrackets || []).filter(e => e.champion).map(e => e.champion);
+  const out = [
+    { key: 'conf', tab: 'conf', title: 'Conference tournaments', state: state('conf'), sub: confs.length ? `${crowned} of ${confs.length} champions crowned` : 'After the regular season' },
+    { key: 'selection', tab: 'field', title: 'Selection', state: state('selection'), sub: p.regionals ? `${fieldSize(cfg)}-team field announced` : p.field ? `${fieldSize(cfg)}-team field proposed` : `${fieldSize(cfg)}-team field` },
+    { key: 'regionals', tab: 'bracket', title: 'Regionals', state: state('regionals'), sub: regs.length ? `${regDone} of ${regs.length} decided` : `${cfg.regionals} sites` },
+  ];
+  if (hasSupers(cfg)) out.push({ key: 'supers', tab: 'supers', title: 'Super Regionals', state: state('supers'), sub: sups.length ? `${supDone} of ${sups.length} decided` : `${cfg.regionals / 2} series` });
+  out.push({ key: 'mcws', tab: 'mcws', title: s.settings.mcwsName, state: state('mcws'),
+    sub: p.champion ? `${p.champion} vs ${p.runnerUp} in the finals` : bw.length ? `Bracket winners: ${bw.join(', ')}` : p.mcws || p.mcwsBrackets ? 'Under way' : `${cfg.wsSize} teams` });
+  out.push({ key: 'champ', tab: 'mcws', title: 'Champion', state: p.champion ? 'champ' : 'next', sub: p.champion || 'To be decided' });
+  return out;
+}
+
+function renderOverview(root) {
+  const s = S(), p = s.post || {}, cfg = ncaaConfig(s), y = s.year;
+  const stages = postStages(s, cfg);
+  const track = `<div class="ps-track" style="--n:${stages.length}">${stages.map(st => `<a href="#/postseason" data-pt="${st.tab}" class="ps-stage ${st.state}"><b>${esc(st.title)}</b><span>${esc(st.sub)}</span></a>`).join('')}</div>`;
+  const recs = records(s);
+
+  let champ = '';
+  if (p.champion) {
+    const c = p.champion, ti = teamInfo(c), r = recs[c] || { w: 0, l: 0 }, v = mcwsVenue(s);
+    const games = finalsGames(s, cfg);
+    const won = games.filter(g => winnerOf(g) === c).length, lost = games.length - won;
+    const nat = p.field?.find(f => f.team === c)?.seed;
+    const where = [v.stadium, v.city ? v.city.split(',')[0] : ''].filter(Boolean).join(', ');
+    champ = `<div class="ps-champ" style="--cc:${esc(ti.color || '#0b0d10')}">
+      ${plateBadge({ head: 'Champions', mid: wsShort(s.settings.mcwsName), year: y, size: 96, title: `${y} ${s.settings.mcwsName} champions` })}
+      <div class="ps-champ-main"><div class="ps-kicker">${esc(s.settings.mcwsName)} champion${where ? ` · ${esc(where)}` : ''}</div>
+        <h2><a href="${teamHref(c)}">${esc(c)}</a></h2>
+        <div class="ps-champ-sub">${r.w}–${r.l}${nat ? ` · No. ${nat} national seed` : ''}${p.runnerUp ? ` · beat ${esc(p.runnerUp)} ${won}–${lost} in the finals` : ''}</div></div>
+      ${games.length ? `<div class="ps-series">${games.map((g, i) => { const x = scoreLine(g); return `<div class="ps-sg" data-game="${g.id}" tabindex="0"><span>Game ${i + 1}</span><span>${esc(x.w)} <b>${x.wr}</b>, ${esc(x.l)} <b>${x.lr}</b></span></div>`; }).join('')}</div>` : ''}
+    </div>`;
+  }
+
+  const tile = ({ href, color, ink, head, body, sub, team: t }) => `<a class="ps-tile" href="${href}"><div class="ps-th" style="background:${esc(color)};color:${esc(ink || readableOn(color))}">${head}</div>
+    <div class="ps-tb">${t ? `<span class="ps-tm">${logoImg(teamInfo(t), 22)}<b>${esc(t)}</b></span>` : `<b class="muted">${body || 'To be decided'}</b>`}${sub ? `<span class="ps-ts">${sub}</span>` : ''}</div></a>`;
+
+  const confs = Object.values(p.confT || {}).sort((a, b) => a.conf.localeCompare(b.conf));
+  const confTiles = confs.map(ev => {
+    const ci = confInfo(ev.conf), top = ev.seeds?.[0];
+    const games = playedGames(s, ev), last = games[games.length - 1];
+    let sub = '';
+    if (ev.champion && last) { const x = scoreLine(last); sub = `Beat ${esc(x.l)} ${x.wr}–${x.lr} in the final`; }
+    if (ev.champion && top) sub += top === ev.champion ? `${sub ? ' · ' : ''}won as the No. 1 seed` : `${sub ? ' · ' : ''}No. 1 seed ${esc(top)} fell short`;
+    if (!ev.champion) sub = top ? `No. 1 seed: ${esc(top)}` : '';
+    return tile({ href: `#/postseason/${y}/conf/${ev.id}`, color: ci.color || '#555555', head: `${confLogo(ev.conf, 20)}<span>${esc(ci.abbr || ev.conf)} · ${esc(ev.conf)}</span>`, team: ev.champion, body: 'In progress', sub });
+  }).join('');
+
+  const regTiles = (p.regionals || []).map(ev => {
+    const w = ev.champion, i = w ? ev.seeds.indexOf(w) + 1 : 0;
+    const sub = w ? (w === ev.host ? 'Host held serve' : `Won as the ${i} seed · knocked out host ${esc(ev.host)}`) : `Hosted by ${esc(ev.host)}`;
+    return tile({ href: `#/postseason/${y}/regionals/${ev.id}`, color: 'var(--board)', ink: '#ffffff', head: `<span>${esc(ev.name)}</span>`, team: w, body: 'In progress', sub });
+  }).join('');
+  const supTiles = (p.supers || []).map(ev => tile({ href: `#/postseason/${y}/supers/${ev.id}`, color: 'var(--board)', ink: '#ffffff', head: `<span>${esc(ev.name)}</span>`, team: ev.champion, body: 'In progress', sub: ev.seeds.map(esc).join(' vs ') })).join('');
+  const wsEvs = p.mcwsBrackets || (p.mcws ? [p.mcws] : []);
+  const wsTiles = wsEvs.map(ev => tile({ href: `#/postseason/${y}/mcws`, color: 'var(--hi)', ink: 'var(--hi-ink)', head: `<span>${esc(wsShort(s.settings.mcwsName))}${ev.name ? ` · ${esc(ev.name)}` : ''}</span>`, team: ev.champion, body: 'In progress', sub: ev.seeds.map(esc).join(' · ') })).join('');
+
+  const sec = (title, note, tiles) => tiles ? `<div class="ps-sec"><h2>${title}</h2><span class="muted">${note}</span></div><div class="ps-tiles">${tiles}</div>` : '';
+  root.innerHTML = `${track}${champ}
+    ${sec('Conference champions', 'Automatic bids', confTiles)}
+    ${sec('Regional winners', p.regionals ? `${p.regionals.length} sites` : '', regTiles)}
+    ${sec('Super regional winners', '', supTiles)}
+    ${sec(esc(s.settings.mcwsName), cfg.wsSize === 8 ? 'Bracket winners meet in the finals' : '', wsTiles)}
+    ${!confs.length ? `<div class="empty">The postseason starts when the regular season ends: conference tournaments first, then the ${fieldSize(cfg)}-team NCAA field.</div>` : ''}`;
+  $$('[data-pt]', root).forEach(a => (a.onclick = e => { e.preventDefault(); ui.postTab = a.dataset.pt; renderPostseasonPage(); }));
+  $$('.ps-sg[data-game]', root).forEach(el => { el.onclick = () => openGame(Number(el.dataset.game)); el.onkeydown = e => { if (e.key === 'Enter') openGame(Number(el.dataset.game)); }; });
+}
+
+// The whole NCAA tournament as one bracket: regionals (and super regionals)
+// on the outside, the MCWS inside, the finals in the middle.
+function renderBracket(root) {
+  const s = S(), p = s.post || {}, cfg = ncaaConfig(s);
+  if (!p.regionals) { root.innerHTML = `<div class="empty">The bracket fills in once the NCAA field is announced.</div>`; return; }
+  const sd = t => bracketSeed(s, t);
+  const supers = hasSupers(cfg), n = cfg.wsSize;
+  // Slot k of the MCWS (path k) and the events that feed it.
+  const regAt = k => p.regionals.find(e => (e.path ?? p.regionals.indexOf(e)) === k);
+  const supAt = k => (p.supers || []).find(e => (e.path ?? p.supers.indexOf(e)) === k);
+  const feeders = k => supers ? [regAt(k), regAt(p.regionals.length - 1 - k)].filter(Boolean) : [regAt(k)].filter(Boolean);
+  const slotTeam = k => (supers ? supAt(k)?.champion : regAt(k)?.champion) || null;
+  const slotName = k => supers ? (supAt(k)?.name || `Super Regional ${k + 1}`) : (regAt(k)?.name || `Regional ${k + 1}`);
+  const sides = n === 8 ? [[0, 3, 4, 7], [1, 2, 5, 6]] : [[0, 3], [1, 2]];
+  const row = (t, cls) => `<div class="bk-r ${cls}"><span class="bk-seed">${t && sd(t) ? sd(t) : ''}</span>${t ? `<span class="bk-tm">${logoImg(teamInfo(t), 20)}<span>${esc(t)}</span></span>` : '<span class="muted">TBD</span>'}</div>`;
+  const rows = (teams, champ) => teams.map(t => row(t, champ ? (t === champ ? 'win' : 'out') : '')).join('');
+  const pod = (ev, head) => `<div class="bk-pod" id="bk-${esc(ev.id)}"><button class="bk-ph" data-pod="${esc(ev.id)}" aria-expanded="false"><span>${head}</span><span class="bk-chev" aria-hidden="true">▾</span></button>
+      ${rows(ev.seeds, ev.champion)}<div class="bk-games" hidden></div></div>`;
+  const regHead = ev => `${esc(ev.name.replace(/ Regional$/, ''))} · host ${esc(ev.host)}`;
+  const side = ks => ks.map(k => `<div class="bk-slot">${feeders(k).map(ev => pod(ev, regHead(ev))).join('')}${supers && supAt(k) ? pod(supAt(k), esc(supAt(k).name)) : ''}</div>`).join('');
+  const wsPod = (ev, title, ks) => `<div class="bk-pod bk-ws"${ev ? ` id="bk-${esc(ev.id)}"` : ''}>${ev ? `<button class="bk-ph" data-pod="${esc(ev.id)}" aria-expanded="false"><span>${title}</span><span class="bk-chev" aria-hidden="true">▾</span></button>` : `<div class="bk-ph"><span>${title}</span></div>`}
+      ${ev ? rows(ev.seeds, ev.champion) : ks.map(k => slotTeam(k) ? row(slotTeam(k), '') : `<div class="bk-r"><span class="bk-seed"></span><span class="muted">Winner: ${esc(slotName(k))}</span></div>`).join('')}${ev ? '<div class="bk-games" hidden></div>' : ''}</div>`;
+  const short = esc(wsShort(s.settings.mcwsName));
+  const fin = finalsEvent(s, cfg), games = finalsGames(s, cfg);
+  const champ = p.champion;
+  const won = champ ? games.filter(g => winnerOf(g) === champ).length : 0;
+  const finals = `<div class="bk-final">${plateBadge({ head: 'Champions', mid: wsShort(s.settings.mcwsName), year: s.year, size: 92, title: `${s.year} ${s.settings.mcwsName} champions` })}
+      <div class="bk-fm">${champ ? `<div class="small">Finals · best of three</div><b>${team(champ, { rank: false, size: 20 })}</b><div class="small">beat ${esc(p.runnerUp)} ${won}–${games.length - won}</div>`
+        : `<div class="small">Finals · best of three</div><b>${fin?.seeds?.length ? fin.seeds.map(esc).join(' vs ') : 'To be decided'}</b>`}</div>
+      ${games.length ? `<div class="bk-fg">${games.map((g, i) => { const x = scoreLine(g); return `<div class="ps-sg" data-game="${g.id}" tabindex="0">Game ${i + 1}: ${esc(abbrOf(x.w))} ${x.wr}, ${esc(abbrOf(x.l))} ${x.lr}</div>`; }).join('')}</div>` : ''}</div>`;
+  let mid;
+  if (n === 8) {
+    const [A, B] = [0, 1].map(i => p.mcwsBrackets?.[i] || null);
+    mid = `<div class="bk-col bk-mid"><h4>${short} · Bracket A</h4>${wsPod(A, `${short} · Bracket A`, sides[0])}</div>
+      <div class="bk-col bk-mid">${finals}</div>
+      <div class="bk-col bk-mid"><h4>${short} · Bracket B</h4>${wsPod(B, `${short} · Bracket B`, sides[1])}</div>`;
+  } else {
+    mid = `<div class="bk-col bk-mid"><h4>${short}</h4>${wsPod(p.mcws, short, [0, 3, 1, 2])}${finals}</div>`;
+  }
+  const label = supers ? 'Regionals and super regionals' : 'Regionals';
+  root.innerHTML = `<p class="small muted" style="margin:0 0 12px">Seeds 1–${BRACKET_SEEDS} are shown. Click a regional to open its games.</p>
+    <div class="bk ${n === 8 ? 'bk-8' : 'bk-4'}"><div class="bk-col bk-side"><h4>${label}</h4>${side(sides[0])}</div>${mid}<div class="bk-col bk-side"><h4>${label}</h4>${side(sides[1])}</div></div>`;
+  const allEv = [...p.regionals, ...(p.supers || []), ...(p.mcwsBrackets || []), ...(p.mcws ? [p.mcws] : [])];
+  $$('[data-pod]', root).forEach(b => (b.onclick = () => {
+    const ev = allEv.find(e => e.id === b.dataset.pod), box = b.parentNode.querySelector('.bk-games');
+    const open = box.hidden;
+    if (open && !box.innerHTML) {
+      const list = (ev.nodes || []).filter(nd => nd.gameId).map(nd => gameById(s, nd.gameId)).filter(Boolean);
+      box.innerHTML = list.length ? list.map(g => compactCard(g, sd)).join('') : '<div class="small muted">No games scheduled yet.</div>';
+      bindGameCards(box);
+    }
+    box.hidden = !open; b.setAttribute('aria-expanded', String(open));
+  }));
+  $$('.ps-sg[data-game]', root).forEach(el => { el.onclick = () => openGame(Number(el.dataset.game)); el.onkeydown = e => { if (e.key === 'Enter') openGame(Number(el.dataset.game)); }; });
 }
 
 function renderConfTourneys(root) {
