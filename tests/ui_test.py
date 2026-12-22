@@ -171,11 +171,15 @@ try:
         assert pg.locator(".ps-tile").count() >= 4 + 1, "overview tiles for regionals and the MCWS"
         pg.screenshot(path=f"{OUT}/10b-overview.png", full_page=True)
         pg.click("[data-pt=bracket]"); pg.wait_for_timeout(300)
-        assert pg.locator(".bk.bk-4").count() == 1 and pg.locator(".bk-pod").count() == 5, "4-team bracket: four regionals and the MCWS"
-        seeds = pg.evaluate("[...document.querySelectorAll('.bk-seed')].map(e => e.textContent.trim()).filter(Boolean).map(Number)")
+        assert pg.locator(".nb.nb-4").count() == 1 and pg.locator(".nb-pod").count() == 5, "4-team bracket: four regionals and the MCWS"
+        seeds = pg.evaluate("[...document.querySelectorAll('.nb-seed')].map(e => e.textContent.trim()).filter(Boolean).map(Number)")
         assert seeds and max(seeds) <= 16, seeds
         pg.locator("[data-pod]").first.click(); pg.wait_for_timeout(200)
-        assert pg.locator(".bk-games .bgame").count() >= 4, "a regional opens to its games"
+        assert pg.locator(".nb-detail:not([hidden]) .bk-node .bgame").count() >= 4, "a regional opens its bracket in the middle"
+        assert pg.locator(".nb-rec").first.inner_text().count("–") == 1, "pods show records"
+        pg.click(".nb-detail [data-close]"); pg.wait_for_timeout(150)
+        assert pg.locator(".nb-detail[hidden]").count() == 1, "the bracket view closes"
+        pg.locator("[data-pod]").first.click(); pg.wait_for_timeout(200)
         pg.screenshot(path=f"{OUT}/10c-bracket.png", full_page=True)
         pg.goto(url + "#/team/" + champ); pg.wait_for_timeout(400)
         pg.screenshot(path=f"{OUT}/11-team.png", full_page=True)
@@ -317,8 +321,8 @@ try:
         pg.screenshot(path=f"{OUT}/16h-mcws8.png", full_page=True)
         assert tabs.index("Bracket") == tabs.index("Super Regionals") + 1 and tabs.index("Participants") == tabs.index("Bracket") + 1, tabs
         pg.click("[data-pt=bracket]"); pg.wait_for_timeout(300)
-        assert pg.locator(".bk.bk-8").count() == 1 and pg.locator(".bk-pod").count() == 16 + 8 + 2, "16 regionals, 8 supers, Bracket A and B"
-        seeds = pg.evaluate("[...document.querySelectorAll('.bk-seed')].map(e => e.textContent.trim()).filter(Boolean).map(Number)")
+        assert pg.locator(".nb.nb-8").count() == 1 and pg.locator(".nb-pod").count() == 16 + 8 + 2, "16 regionals, 8 supers, Bracket A and B"
+        seeds = pg.evaluate("[...document.querySelectorAll('.nb-seed')].map(e => e.textContent.trim()).filter(Boolean).map(Number)")
         assert sorted(set(seeds)) == list(range(1, 17)), seeds
         pg.screenshot(path=f"{OUT}/16j-bracket.png", full_page=True)
         pg.click("[data-pt=overview]"); pg.wait_for_timeout(300)
